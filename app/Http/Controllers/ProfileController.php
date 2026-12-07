@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,6 +12,10 @@ use Illuminate\View\View;
 
 class ProfileController extends Controller
 {
+    public function __construct(
+        protected UserService $userService
+    ) {
+    }
     /**
      * Display the user's profile form.
      */
@@ -34,6 +39,11 @@ class ProfileController extends Controller
 
         $request->user()->save();
 
+        $this->userService->invalidateUsersCache([
+            'action' => 'profile_updated',
+            'user_id' => $request->user()->id,
+        ]);
+
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
 
@@ -47,10 +57,16 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+        $userId = $user->id;
 
         Auth::logout();
 
         $user->delete();
+
+        $this->userService->invalidateUsersCache([
+            'action' => 'profile_deleted',
+            'user_id' => $userId,
+        ]);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
