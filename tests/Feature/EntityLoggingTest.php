@@ -58,13 +58,33 @@ class EntityLoggingTest extends TestCase
         return null;
     }
 
-    public function test_entities_log_channel_is_configured_as_daily(): void
+    public function test_entities_log_channel_is_configured_as_stack_with_daily_file_and_slack(): void
     {
-        $config = config('logging.channels.entities');
+        $stackConfig = config('logging.channels.entities');
+        $fileConfig = config('logging.channels.entities_file');
+        $slackConfig = config('logging.channels.entities_slack');
 
-        $this->assertIsArray($config);
-        $this->assertSame('daily', $config['driver']);
-        $this->assertStringEndsWith('entities.log', str_replace('\\', '/', $config['path']));
+        $this->assertIsArray($stackConfig);
+        $this->assertSame('stack', $stackConfig['driver']);
+        $this->assertTrue($stackConfig['ignore_exceptions']);
+        $this->assertContains('entities_file', $stackConfig['channels']);
+
+        $this->assertIsArray($fileConfig);
+        $this->assertSame('daily', $fileConfig['driver']);
+        $this->assertStringEndsWith('entities.log', str_replace('\\', '/', $fileConfig['path']));
+
+        $this->assertIsArray($slackConfig);
+        $this->assertSame('slack', $slackConfig['driver']);
+        $this->assertSame('info', $slackConfig['level']);
+    }
+
+    public function test_slack_test_command_fails_gracefully_when_webhook_url_is_missing(): void
+    {
+        config()->set('logging.channels.entities_slack.url', null);
+
+        $this->artisan('logs:test-slack')
+            ->expectsOutput('LOG_SLACK_WEBHOOK_URL is not configured.')
+            ->assertExitCode(1);
     }
 
     public function test_listing_operations_are_logged_to_entities_channel(): void
