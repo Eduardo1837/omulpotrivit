@@ -14,7 +14,8 @@ class ReviewService
 {
     public function __construct(
         protected ReviewAccessor $reviewAccessor,
-        protected EntityCacheService $entityCache
+        protected EntityCacheService $entityCache,
+        protected EntityLogService $entityLog
     ) {
     }
 
@@ -67,6 +68,10 @@ class ReviewService
             'listing_id' => $review->listing_id,
             'author_id' => $authorId,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_REVIEW, 'created', $review->id, [
+            'listing_id' => $review->listing_id,
+            'rating' => $review->rating,
+        ], $authorId);
 
         ReviewCreated::dispatch($review);
 
@@ -85,6 +90,9 @@ class ReviewService
                 'review_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_REVIEW, 'unauthorized_action', $id, [
+                'attempted_action' => 'update',
+            ], $actingUserId);
             return null;
         }
 
@@ -100,6 +108,10 @@ class ReviewService
             'listing_id' => $review->listing_id,
             'author_id' => $actingUserId,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_REVIEW, 'updated', $id, [
+            'listing_id' => $review->listing_id,
+            'updated_fields' => array_keys($data),
+        ], $actingUserId);
 
         return $this->reviewAccessor->getById($id);
     }
@@ -116,6 +128,9 @@ class ReviewService
                 'review_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_REVIEW, 'unauthorized_action', $id, [
+                'attempted_action' => 'delete',
+            ], $actingUserId);
             return null;
         }
 
@@ -132,6 +147,9 @@ class ReviewService
             'listing_id' => $listingId,
             'author_id' => $actingUserId,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_REVIEW, 'deleted', $id, [
+            'listing_id' => $listingId,
+        ], $actingUserId);
 
         return $listingId;
     }
@@ -155,6 +173,9 @@ class ReviewService
                 'is_hidden' => $review->is_hidden,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_REVIEW, 'visibility_toggled', $review->id, [
+                'is_hidden' => (bool) $review->is_hidden,
+            ], $actingUserId);
         }
 
         return $review;
@@ -177,6 +198,9 @@ class ReviewService
                 'review_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_REVIEW, 'hidden', $id, [
+                'is_hidden' => true,
+            ], $actingUserId);
         } else {
             Log::warning('Review logical hiding failed: review not found', [
                 'review_id' => $id,

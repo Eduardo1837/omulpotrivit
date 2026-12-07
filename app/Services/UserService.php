@@ -12,7 +12,8 @@ class UserService
 {
     public function __construct(
         protected UserAccessor $userAccessor,
-        protected EntityCacheService $entityCache
+        protected EntityCacheService $entityCache,
+        protected EntityLogService $entityLog
     ) {
     }
 
@@ -96,6 +97,10 @@ class UserService
             'role' => $user->role,
             'acting_user_id' => $actingUserId,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_USER, 'created', $user->id, [
+            'role' => $user->role,
+            'email' => $user->email,
+        ], $actingUserId);
 
         return $user;
     }
@@ -125,6 +130,9 @@ class UserService
                 'target_user_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_USER, 'updated', $id, [
+                'updated_fields' => array_keys($data),
+            ], $actingUserId);
         } else {
             Log::warning('Admin user update failed: user not found', [
                 'target_user_id' => $id,
@@ -144,6 +152,7 @@ class UserService
             Log::warning('Admin attempted self-deletion', [
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_USER, 'self_delete_blocked', $id, [], $actingUserId);
             return false;
         }
 
@@ -159,6 +168,7 @@ class UserService
                 'target_user_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_USER, 'deleted', $id, [], $actingUserId);
         }
 
         return $deleted;
@@ -183,6 +193,9 @@ class UserService
         ]);
 
         Log::info('User registered via API', ['user_id' => $user->id]);
+        $this->entityLog->info(EntityLogService::ENTITY_USER, 'registered_api', $user->id, [
+            'email' => $user->email,
+        ], $user->id);
 
         return $user;
     }
@@ -203,10 +216,16 @@ class UserService
         $user = $this->userAccessor->getByEmail($email);
         if (!$user || !Hash::check($password, $user->password)) {
             Log::warning('Failed API login attempt', ['email' => $email]);
+            $this->entityLog->warning(EntityLogService::ENTITY_USER, 'login_failed_api', null, [
+                'email' => $email,
+            ]);
             return null;
         }
 
         Log::info('User authenticated via API', ['user_id' => $user->id]);
+        $this->entityLog->info(EntityLogService::ENTITY_USER, 'authenticated_api', $user->id, [
+            'email' => $user->email,
+        ], $user->id);
 
         return $user;
     }

@@ -26,7 +26,8 @@ class ListingService
         protected PromotionPlanAccessor $promotionPlanAccessor,
         protected ListingImageAccessor $listingImageAccessor,
         protected StatEventAccessor $statEventAccessor,
-        protected EntityCacheService $entityCache
+        protected EntityCacheService $entityCache,
+        protected EntityLogService $entityLog
     ) {
     }
 
@@ -256,6 +257,11 @@ class ListingService
             'payment_method' => $paymentMethod,
         ]);
 
+        $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'user_selected', $plan->id, [
+            'plan_name' => $plan->name,
+            'payment_method' => $paymentMethod,
+        ], $userId);
+
         return $plan;
     }
 
@@ -337,6 +343,9 @@ class ListingService
                 'user_id' => $userId,
                 'active_free_listings_count' => $activeFreeCount,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'quota_blocked', null, [
+                'active_free_listings_count' => $activeFreeCount,
+            ], $userId);
             return false;
         }
 
@@ -361,6 +370,13 @@ class ListingService
             'category_id' => $listing->category_id,
         ]);
 
+        $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'created', $listing->id, [
+            'title' => $listing->title,
+            'category_id' => $listing->category_id,
+            'price' => $listing->price,
+            'is_featured' => (bool) $listing->is_featured,
+        ], $userId);
+
         return $listing;
     }
 
@@ -380,11 +396,18 @@ class ListingService
                 'updated_fields' => array_keys($data),
             ]);
 
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'updated', $id, [
+                'updated_fields' => array_keys($data),
+            ], $actingUserId);
+
             if (($data['is_featured'] ?? false) === true) {
                 Log::info('Listing promoted', [
                     'listing_id' => $id,
                     'acting_user_id' => $actingUserId,
                 ]);
+                $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'promoted', $id, [
+                    'via' => 'update',
+                ], $actingUserId);
             }
         }
 
@@ -417,6 +440,10 @@ class ListingService
                 'user_id' => $userId,
                 'plan_id' => $plan->id,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'promotion_blocked', $listingId, [
+                'reason' => 'free_plan',
+                'plan_id' => $plan->id,
+            ], $userId);
 
             return [
                 'plan_name' => $plan->name,
@@ -438,6 +465,12 @@ class ListingService
                 'max_items' => $plan->maxItems,
                 'current_promoted_count' => $currentPromotedCount,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'promotion_blocked', $listingId, [
+                'reason' => 'max_items_reached',
+                'plan_id' => $plan->id,
+                'max_items' => $plan->maxItems,
+                'current_promoted_count' => $currentPromotedCount,
+            ], $userId);
 
             return [
                 'plan_name' => $plan->name,
@@ -461,6 +494,9 @@ class ListingService
                 'listing_id' => $listingId,
                 'user_id' => $userId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $listingId, [
+                'attempted_action' => 'promote',
+            ], $userId);
             return false;
         }
 
@@ -486,6 +522,13 @@ class ListingService
                 'user_id' => $userId,
                 'plan_id' => $plan?->id,
             ]);
+            $this->entityLog->info(
+                EntityLogService::ENTITY_LISTING,
+                $isFeatured ? 'promoted' : 'switched_to_free',
+                $listingId,
+                ['plan_id' => $plan?->id, 'plan_name' => $plan?->name],
+                $userId
+            );
 
             if ($isFeatured) {
                 $promotedListing = $this->listingAccessor->getById($listingId) ?? $listing;
@@ -511,6 +554,9 @@ class ListingService
                 'listing_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $id, [
+                'attempted_action' => 'toggle_status',
+            ], $actingUserId);
             return null;
         }
 
@@ -523,6 +569,9 @@ class ListingService
             'status' => $newStatus,
             'acting_user_id' => $actingUserId,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'status_toggled', $id, [
+            'status' => $newStatus,
+        ], $actingUserId);
 
         return $this->listingAccessor->getById($id);
     }
@@ -540,6 +589,9 @@ class ListingService
                 'listing_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'soft_deleted', $id, [
+                'status' => 'inactiv',
+            ], $actingUserId);
         } else {
             Log::warning('Listing logical deletion failed: listing not found', [
                 'listing_id' => $id,
@@ -563,6 +615,9 @@ class ListingService
                 'listing_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'marked_deleted', $id, [
+                'status' => 'deleted',
+            ], $actingUserId);
         }
 
         return $deleted;
@@ -581,6 +636,7 @@ class ListingService
                 'listing_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'force_deleted', $id, [], $actingUserId);
         }
 
         return $deleted;
@@ -618,6 +674,9 @@ class ListingService
             'listing_id' => $listingId,
             'count' => count($paths),
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'images_uploaded', $listingId, [
+            'count' => count($paths),
+        ]);
     }
 
     /**
@@ -636,6 +695,10 @@ class ListingService
                 'image_id' => $imageId,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $listingId, [
+                'attempted_action' => 'delete_image',
+                'image_id' => $imageId,
+            ], $actingUserId);
             return false;
         }
 
@@ -649,6 +712,9 @@ class ListingService
                 'image_id' => $imageId,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'image_deleted', $listingId, [
+                'image_id' => $imageId,
+            ], $actingUserId);
         }
 
         return $deleted;
@@ -679,6 +745,12 @@ class ListingService
             'name' => $plan->name,
             'price' => $plan->price,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'created', $plan->id, [
+            'name' => $plan->name,
+            'price' => $plan->price,
+            'durationDays' => $plan->durationDays,
+            'maxItems' => $plan->maxItems,
+        ]);
 
         return $plan;
     }
@@ -695,6 +767,9 @@ class ListingService
 
             Log::info('Promotion plan updated', [
                 'plan_id' => $id,
+                'updated_fields' => array_keys($data),
+            ]);
+            $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'updated', $id, [
                 'updated_fields' => array_keys($data),
             ]);
         }
@@ -716,6 +791,9 @@ class ListingService
                 'plan_id' => $id,
                 'is_hidden' => $plan->is_hidden,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'visibility_toggled', $id, [
+                'is_hidden' => (bool) $plan->is_hidden,
+            ]);
         }
 
         return $plan;
@@ -734,6 +812,7 @@ class ListingService
             Log::info('Promotion plan soft deleted', [
                 'plan_id' => $id,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'soft_deleted', $id);
         }
 
         return $deleted;

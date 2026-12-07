@@ -15,7 +15,8 @@ class CategoryService
 
     public function __construct(
         protected CategoryAccessor $categoryAccessor,
-        protected EntityCacheService $entityCache
+        protected EntityCacheService $entityCache,
+        protected EntityLogService $entityLog
     ) {
     }
 
@@ -67,6 +68,10 @@ class CategoryService
             'category_id' => $category->id,
             'name' => $category->name,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_CATEGORY, 'created', $category->id, [
+            'name' => $category->name,
+            'parent_id' => $category->parent_id,
+        ]);
 
         return $category;
     }
@@ -81,6 +86,9 @@ class CategoryService
         if ($updated) {
             $this->invalidateCategoriesCache();
             Log::info('Category updated', ['category_id' => $id]);
+            $this->entityLog->info(EntityLogService::ENTITY_CATEGORY, 'updated', $id, [
+                'updated_fields' => array_keys($data),
+            ]);
         }
 
         return $updated;
@@ -96,6 +104,7 @@ class CategoryService
         if ($deleted) {
             $this->invalidateCategoriesCache();
             Log::info('Category deleted', ['category_id' => $id]);
+            $this->entityLog->info(EntityLogService::ENTITY_CATEGORY, 'deleted', $id);
         }
 
         return $deleted;
