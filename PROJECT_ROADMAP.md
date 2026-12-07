@@ -67,6 +67,7 @@
   - `SendReviewNotification.php` — Listens to `ReviewCreated` and notifies the listing's `provider_id` via `AppNotificationAccessor`.
 - **`app/Services/`** (Business Logic, Cache, Logging & Logical Deletion)
   - `EntityCacheService.php` — Centralized versioned-namespace cache manager (`remember()`, `has()`, `invalidate()`, `invalidateAll()`) configured by `config/entity_cache.php` with cross-entity dependency invalidation across `listings`, `categories`, `promotion_plans`, `reviews`, and `users`.
+  - `EntityLogService.php` — Centralized entity operation logger writing standardized, sanitized entries (`entity`, `action`, `entity_id`, `actor_id`, `actor_role`, `ip`, `method`, `path`, `details`) to the dedicated daily `entities` channel (`storage/logs/entities-YYYY-MM-DD.log` in `config/logging.php`).
   - `ListingService.php` — Injects `ListingAccessor`, `PromotionPlanAccessor`, `ListingImageAccessor`, `StatEventAccessor`, and `EntityCacheService`; caches listing & promotion plan queries (collections, counts, `byId`, `byCategory`, `byUser`, user active/current plan) with automatic cross-entity invalidation (skipping invalidation on `views_count` clicks); enforces free-plan quota (`canUserCreateListing`), promotion, logical deletion (`status = 'inactiv'`), and logging (`Log::info` / `Log::warning`).
   - `CategoryService.php` — Injects `CategoryAccessor` & `EntityCacheService`; caches categories (`all`, `active`, `byId`) with cascaded invalidation to `listings` and logging.
   - `ReviewService.php` — Injects `ReviewAccessor` & `EntityCacheService`; caches paginated visible reviews (per page) and listing reviews, filters `is_hidden = true` from public queries, invalidates `reviews` + `listings` on mutations, and logs review creation/moderation/logical hiding.
@@ -119,10 +120,10 @@
 - `views/` — Blade templates (see Section 7 for the full view map).
 
 ### `tests/`
-- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/Auth/*` (Breeze default test suite).
+- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/EntityLoggingTest.php` (verifies dedicated `entities` daily channel, structured entity operation logs across all 5 entities, Breeze hooks, and sensitive-field redaction), `Feature/Auth/*` (Breeze default test suite).
 
 ### Root Configuration & Docs
-- `config/entity_cache.php` (per-entity TTLs and cross-entity cache invalidation dependencies), `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide).
+- `config/entity_cache.php` (per-entity TTLs and cross-entity cache invalidation dependencies), `config/logging.php` (includes dedicated daily `entities` channel), `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide).
 
 ---
 

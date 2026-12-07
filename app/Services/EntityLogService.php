@@ -96,7 +96,10 @@ class EntityLogService
             'details' => $this->sanitize($details),
         ];
 
-        Log::channel(self::CHANNEL)->{$normalizedLevel}("[{$entity}.{$action}]", $payload);
+        $channel = Log::channel(self::CHANNEL);
+        if ($channel !== null) {
+            $channel->{$normalizedLevel}("[{$entity}.{$action}]", $payload);
+        }
     }
 
     /**
