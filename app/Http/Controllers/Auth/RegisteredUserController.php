@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\EntityLogService;
 use App\Services\UserService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -17,7 +18,8 @@ use Illuminate\View\View;
 class RegisteredUserController extends Controller
 {
     public function __construct(
-        protected UserService $userService
+        protected UserService $userService,
+        protected EntityLogService $entityLog
     ) {
     }
     /**
@@ -51,6 +53,10 @@ class RegisteredUserController extends Controller
             'action' => 'web_registered',
             'user_id' => $user->id,
         ]);
+
+        $this->entityLog->info(EntityLogService::ENTITY_USER, 'registered_web', $user->id, [
+            'email' => $user->email,
+        ], $user->id);
 
         event(new Registered($user));
 

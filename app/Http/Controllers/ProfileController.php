@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\EntityLogService;
 use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,8 @@ use Illuminate\View\View;
 class ProfileController extends Controller
 {
     public function __construct(
-        protected UserService $userService
+        protected UserService $userService,
+        protected EntityLogService $entityLog
     ) {
     }
     /**
@@ -44,6 +46,10 @@ class ProfileController extends Controller
             'user_id' => $request->user()->id,
         ]);
 
+        $this->entityLog->info(EntityLogService::ENTITY_USER, 'profile_updated', $request->user()->id, [
+            'updated_fields' => array_keys($request->validated()),
+        ], $request->user()->id);
+
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
 
@@ -67,6 +73,10 @@ class ProfileController extends Controller
             'action' => 'profile_deleted',
             'user_id' => $userId,
         ]);
+
+        $this->entityLog->warning(EntityLogService::ENTITY_USER, 'profile_deleted', $userId, [
+            'email' => $user->email,
+        ], $userId);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
