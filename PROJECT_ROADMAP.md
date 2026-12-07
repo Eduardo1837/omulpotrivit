@@ -66,10 +66,11 @@
   - `RecordPromotionStatEvent.php` — Listens to `ListingPromoted`, records a `'promovare'` `StatEvent` via `StatEventAccessor`, and logs the event.
   - `SendReviewNotification.php` — Listens to `ReviewCreated` and notifies the listing's `provider_id` via `AppNotificationAccessor`.
 - **`app/Services/`** (Business Logic, Cache, Logging & Logical Deletion)
-  - `ListingService.php` — Injects `ListingAccessor` & `PromotionPlanAccessor`; caches home listings, active listings, and promotion plans (`Cache::remember` / `Cache::forget`); enforces free-plan quota (`canUserCreateListing`), promotion, logical deletion (`status = 'inactiv'`), `countAllListings()`, and logging (`Log::info` / `Log::warning`).
-  - `CategoryService.php` — Injects `CategoryAccessor`; caches categories and active-listing categories with invalidation and logging.
-  - `ReviewService.php` — Injects `ReviewAccessor`; filters `is_hidden = true` from public queries and logs review creation/moderation/logical hiding.
-  - `UserService.php` — Injects `UserAccessor`; handles admin user creation (with password hashing), updates, self-deletion guard, API registration/authentication, and logging.
+  - `EntityCacheService.php` — Centralized versioned-namespace cache manager (`remember()`, `has()`, `invalidate()`, `invalidateAll()`) configured by `config/entity_cache.php` with cross-entity dependency invalidation across `listings`, `categories`, `promotion_plans`, `reviews`, and `users`.
+  - `ListingService.php` — Injects `ListingAccessor`, `PromotionPlanAccessor`, `ListingImageAccessor`, `StatEventAccessor`, and `EntityCacheService`; caches listing & promotion plan queries (collections, counts, `byId`, `byCategory`, `byUser`, user active/current plan) with automatic cross-entity invalidation (skipping invalidation on `views_count` clicks); enforces free-plan quota (`canUserCreateListing`), promotion, logical deletion (`status = 'inactiv'`), and logging (`Log::info` / `Log::warning`).
+  - `CategoryService.php` — Injects `CategoryAccessor` & `EntityCacheService`; caches categories (`all`, `active`, `byId`) with cascaded invalidation to `listings` and logging.
+  - `ReviewService.php` — Injects `ReviewAccessor` & `EntityCacheService`; caches paginated visible reviews (per page) and listing reviews, filters `is_hidden = true` from public queries, invalidates `reviews` + `listings` on mutations, and logs review creation/moderation/logical hiding.
+  - `UserService.php` — Injects `UserAccessor` & `EntityCacheService`; caches user collections, providers, `byId`, and counts; invalidates `users` + `listings` + `reviews` on admin/API/Breeze mutations; handles password hashing, self-deletion guard, API registration/authentication, and logging.
 - **`app/Http/Controllers/`**
   - `Controller.php` — Base abstract controller.
   - `AdminController.php` — Admin dashboard stats, user management, listing management, and review moderation (`toggleReviewVisibility`, `destroyReview`).
@@ -118,10 +119,10 @@
 - `views/` — Blade templates (see Section 7 for the full view map).
 
 ### `tests/`
-- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/Auth/*` (Breeze default test suite).
+- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/Auth/*` (Breeze default test suite).
 
 ### Root Configuration & Docs
-- `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide).
+- `config/entity_cache.php` (per-entity TTLs and cross-entity cache invalidation dependencies), `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide).
 
 ---
 

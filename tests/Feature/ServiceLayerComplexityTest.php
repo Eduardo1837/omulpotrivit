@@ -8,6 +8,7 @@ use App\Models\PromotionPlan;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\CategoryService;
+use App\Services\EntityCacheService;
 use App\Services\ListingService;
 use App\Services\ReviewService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,17 +64,18 @@ class ServiceLayerComplexityTest extends TestCase
         ]);
 
         $listingService = app(ListingService::class);
+        $entityCache = app(EntityCacheService::class);
         $homeListings = $listingService->getHomeListings();
 
         $this->assertCount(2, $homeListings);
         $this->assertEquals($featured->id, $homeListings->first()->id);
         $this->assertFalse($homeListings->contains('id', $inactive->id));
-        $this->assertTrue(Cache::has(ListingService::CACHE_KEY_HOME_LISTINGS));
+        $this->assertTrue($entityCache->has(EntityCacheService::ENTITY_LISTINGS, 'home.6'));
 
         // Logical deletion invalidates cache and hides listing from active queries
         Log::spy();
         $this->assertTrue($listingService->deleteListing($regular->id, $user->id));
-        $this->assertFalse(Cache::has(ListingService::CACHE_KEY_HOME_LISTINGS));
+        $this->assertFalse($entityCache->has(EntityCacheService::ENTITY_LISTINGS, 'home.6'));
 
         $regular->refresh();
         $this->assertSame('inactiv', $regular->status);
@@ -99,17 +101,18 @@ class ServiceLayerComplexityTest extends TestCase
 
         $categoryService = app(CategoryService::class);
         $listingService = app(ListingService::class);
+        $entityCache = app(EntityCacheService::class);
 
         $categories = $categoryService->getAllCategoriesWithActiveListings();
         $plans = $listingService->getPromotionPlans();
 
         $this->assertCount(1, $categories);
         $this->assertCount(1, $plans);
-        $this->assertTrue(Cache::has(CategoryService::CACHE_KEY_ACTIVE_CATEGORIES));
-        $this->assertTrue(Cache::has(ListingService::CACHE_KEY_PROMOTION_PLANS));
+        $this->assertTrue($entityCache->has(EntityCacheService::ENTITY_CATEGORIES, 'active'));
+        $this->assertTrue($entityCache->has(EntityCacheService::ENTITY_PROMOTION_PLANS, 'visible.all'));
 
         $categoryService->createCategory(['name' => 'Curatenie', 'description' => 'Casa']);
-        $this->assertFalse(Cache::has(CategoryService::CACHE_KEY_ACTIVE_CATEGORIES));
+        $this->assertFalse($entityCache->has(EntityCacheService::ENTITY_CATEGORIES, 'active'));
     }
 
     public function test_quota_block_and_promotion_logging(): void
