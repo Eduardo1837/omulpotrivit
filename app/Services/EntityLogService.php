@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Log;
+
+class EntityLogService
+{
+    public const CHANNEL = 'entities';
+
+    public const ENTITY_LISTING = 'listing';
+    public const ENTITY_CATEGORY = 'category';
+    public const ENTITY_PROMOTION_PLAN = 'promotion_plan';
+    public const ENTITY_REVIEW = 'review';
+    public const ENTITY_USER = 'user';
+
+    protected const SENSITIVE_KEYS = [
+        'password',
+        'password_confirmation',
+        'current_password',
+        'token',
+        'secret',
+        'api_key',
+    ];
+
+    /**
+     * Log a standard (info) operation performed on an entity.
+     */
+    public function info(
+        string $entity,
+        string $action,
+        int|string|null $entityId = null,
+        array $details = [],
+        ?int $actorId = null
+    ): void {
+        $this->log('info', $entity, $action, $entityId, $details, $actorId);
+    }
+
+    /**
+     * Log a warning operation (e.g. blocked quota, unauthorized attempt, permanent delete).
+     */
+    public function warning(
+        string $entity,
+        string $action,
+        int|string|null $entityId = null,
+        array $details = [],
+        ?int $actorId = null
+    ): void {
+        $this->log('warning', $entity, $action, $entityId, $details, $actorId);
+    }
+
+    /**
+     * Log an error occurring during an entity operation.
+     */
+    public function error(
+        string $entity,
+        string $action,
+        int|string|null $entityId = null,
+        array $details = [],
+        ?int $actorId = null
+    ): void {
+        $this->log('error', $entity, $action, $entityId, $details, $actorId);
+    }
+
+    /**
+     * Write a standardized, sanitized entity operation entry to the dedicated entities channel.
+     */
+    public function log(
+        string $level,
+        string $entity,
+        string $action,
+        int|string|null $entityId = null,
+        array $details = [],
+        ?int $actorId = null
+    ): void {
+        $normalizedLevel = in_array($level, ['debug', 'info', 'notice', 'warning', 'error', 'critical'], true)
+            ? $level
+            : 'info';
+
+        $request = app()->bound('request') ? request() : null;
+        $isAuth = auth()->check();
+        $resolvedActorId = $actorId ?? ($isAuth ? auth()->id() : null);
+        $actorRole = $isAuth
+            ? (auth()->user()?->role ?? 'user')
+            : ($resolvedActorId !== null ? null : 'guest');
+
+        $payload = [
+            'entity' => $entity,
+            'action' => $action,
+            'entity_id' => $entityId,
+            'actor_id' => $resolvedActorId,
+            'actor_role' => $actorRole,
+            'ip' => $request?->ip(),
+            'method' => $request?->method(),
+            'path' => $request?->path(),
+            'details' => $this->sanitize($details),
+        ];
+
+        Log::channel(self::CHANNEL)->{$normalizedLevel}("[{$entity}.{$action}]", $payload);
+    }
+
+    /**
+     * Recursively mask sensitive keys so credentials or tokens never leak into logs.
+     */
+    public function sanitize(array $data): array
+    {
+        $sanitized = [];
+
+        foreach ($data as $key => $value) {
+            if (is_string($key) && in_array(strtolower($key), self::SENSITIVE_KEYS, true)) {
+                $sanitized[$key] = '[REDACTED]';
+                continue;
+            }
+
+            if (is_array($value)) {
+                $sanitized[$key] = $this->sanitize($value);
+                continue;
+            }
+
+            $sanitized[$key] = $value;
+        }
+
+        return $sanitized;
+    }
+}

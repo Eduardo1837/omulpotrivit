@@ -73,6 +73,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'entities' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/entities.log'),
+            'level' => env('LOG_ENTITIES_LEVEL', 'info'),
+            'days' => (int) env('LOG_ENTITIES_DAYS', 14),
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
