@@ -11,7 +11,6 @@ use App\Models\Listing;
 use App\Models\PromotionPlan;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -26,7 +25,8 @@ class ListingService
         protected ListingAccessor $listingAccessor,
         protected PromotionPlanAccessor $promotionPlanAccessor,
         protected ListingImageAccessor $listingImageAccessor,
-        protected StatEventAccessor $statEventAccessor
+        protected StatEventAccessor $statEventAccessor,
+        protected EntityCacheService $entityCache
     ) {
     }
 
@@ -35,13 +35,11 @@ class ListingService
      */
     public function getHomeListings(int $limit = 6): Collection
     {
-        $cacheKey = $limit === 6
-            ? self::CACHE_KEY_HOME_LISTINGS
-            : self::CACHE_KEY_HOME_LISTINGS . '.' . $limit;
-
-        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($limit) {
-            return $this->listingAccessor->getActiveHomeListings($limit);
-        });
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "home.{$limit}",
+            fn () => $this->listingAccessor->getActiveHomeListings($limit)
+        );
     }
 
     /**
@@ -49,57 +47,85 @@ class ListingService
      */
     public function getAllActiveListings(): Collection
     {
-        return Cache::remember(self::CACHE_KEY_ACTIVE_LISTINGS, self::CACHE_TTL_SECONDS, function () {
-            return $this->listingAccessor->getActiveAll();
-        });
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            'active.all',
+            fn () => $this->listingAccessor->getActiveAll()
+        );
     }
 
     /**
-     * Returnează numărul total de listări pentru panoul de administrare.
+     * Returnează numărul total de listări pentru panoul de administrare, din cache.
      */
     public function countAllListings(): int
     {
-        return $this->listingAccessor->countAll();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            'count.all',
+            fn () => $this->listingAccessor->countAll()
+        );
     }
 
     /**
-     * Returnează toate listările (inclusiv inactive) pentru panoul de administrare.
+     * Returnează toate listările (inclusiv inactive) pentru panoul de administrare, din cache.
      */
     public function getAllListingsForAdmin(): Collection
     {
-        return $this->listingAccessor->getAll();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            'admin.all',
+            fn () => $this->listingAccessor->getAll()
+        );
     }
 
     /**
-     * Găsește o listare activă după ID (pentru vizualizare publică).
+     * Găsește o listare activă după ID (pentru vizualizare publică), din cache.
      */
     public function getActiveListingById(int|string $id): ?Listing
     {
-        return $this->listingAccessor->getActiveById($id);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "active.id.{$id}",
+            fn () => $this->listingAccessor->getActiveById($id)
+        );
     }
 
     /**
-     * Găsește o listare după ID indiferent de status (pentru editare de către proprietar/admin).
+     * Găsește o listare după ID indiferent de status (pentru editare de către proprietar/admin), din cache.
      */
     public function getListingById(int|string $id): ?Listing
     {
-        return $this->listingAccessor->getById($id);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "id.{$id}",
+            fn () => $this->listingAccessor->getById($id)
+        );
     }
 
     /**
-     * Filtrează listările active după categorie.
+     * Filtrează listările active după categorie, din cache.
      */
     public function getActiveListingsByCategory(int|string $categoryId): Collection
     {
-        return $this->listingAccessor->getActiveByCategoryId($categoryId);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "active.category.{$categoryId}",
+            fn () => $this->listingAccessor->getActiveByCategoryId($categoryId)
+        );
     }
 
     /**
-     * Returnează listările unui utilizator (cu recenzii vizibile).
+     * Returnează listările unui utilizator (cu recenzii vizibile), din cache.
      */
     public function getUserListings(int|string $userId, bool $activeOnly = true): Collection
     {
-        return $this->listingAccessor->getByUserId($userId, $activeOnly);
+        $scope = $activeOnly ? 'active' : 'all';
+
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "user.{$userId}.{$scope}",
+            fn () => $this->listingAccessor->getByUserId($userId, $activeOnly)
+        );
     }
 
     /**
@@ -155,29 +181,33 @@ class ListingService
     }
 
     /**
-     * Returnează planurile de promovare disponibile (din cache pentru cele vizibile și neșterse).
+     * Returnează planurile de promovare disponibile, din cache.
      */
     public function getPromotionPlans(bool $visibleOnly = true): Collection
     {
-        if (!$visibleOnly) {
-            return $this->promotionPlanAccessor->getAll(visibleOnly: false);
-        }
+        $subKey = $visibleOnly ? 'visible.all' : 'all';
 
-        return Cache::remember(self::CACHE_KEY_PROMOTION_PLANS, self::CACHE_TTL_SECONDS, function () {
-            return $this->promotionPlanAccessor->getAll(visibleOnly: true);
-        });
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_PROMOTION_PLANS,
+            $subKey,
+            fn () => $this->promotionPlanAccessor->getAll(visibleOnly: $visibleOnly)
+        );
     }
 
     /**
-     * Returnează ID-ul ultimului plan activ al utilizatorului.
+     * Returnează ID-ul ultimului plan activ al utilizatorului, din cache.
      */
     public function getUserActivePlanId(int|string $userId): ?int
     {
-        return $this->promotionPlanAccessor->getLatestActivePlanIdForUser($userId);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_PROMOTION_PLANS,
+            "user_active_plan_id.{$userId}",
+            fn () => $this->promotionPlanAccessor->getLatestActivePlanIdForUser($userId)
+        );
     }
 
     /**
-     * Returnează planul activ curent al utilizatorului (sau planul gratuit implicit).
+     * Returnează planul activ curent al utilizatorului (sau planul gratuit implicit), din cache.
      */
     public function getUserCurrentPlan(?int $userId): ?PromotionPlan
     {
@@ -185,15 +215,21 @@ class ListingService
             return null;
         }
 
-        $planId = $this->getUserActivePlanId($userId);
-        if ($planId) {
-            $plan = $this->promotionPlanAccessor->getById($planId);
-            if ($plan) {
-                return $plan;
-            }
-        }
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_PROMOTION_PLANS,
+            "user_current_plan.{$userId}",
+            function () use ($userId) {
+                $planId = $this->getUserActivePlanId($userId);
+                if ($planId) {
+                    $plan = $this->getPromotionPlanById($planId);
+                    if ($plan) {
+                        return $plan;
+                    }
+                }
 
-        return $this->promotionPlanAccessor->getFreePlan();
+                return $this->promotionPlanAccessor->getFreePlan();
+            }
+        );
     }
 
     /**
@@ -207,6 +243,11 @@ class ListingService
         }
 
         $this->promotionPlanAccessor->setUserPlan($userId, $plan, $paymentMethod);
+        $this->invalidatePromotionPlansCache([
+            'action' => 'select_user_plan',
+            'user_id' => $userId,
+            'plan_id' => $plan->id,
+        ]);
 
         Log::info('User selected promotion plan', [
             'user_id' => $userId,
@@ -546,12 +587,11 @@ class ListingService
     }
 
     /**
-     * Invalidează cheile de cache pentru listări.
+     * Invalidează cache-ul pentru listări și entitățile dependente.
      */
-    public function invalidateListingsCache(): void
+    public function invalidateListingsCache(array $context = []): void
     {
-        Cache::forget(self::CACHE_KEY_HOME_LISTINGS);
-        Cache::forget(self::CACHE_KEY_ACTIVE_LISTINGS);
+        $this->entityCache->invalidate(EntityCacheService::ENTITY_LISTINGS, $context);
     }
 
     /**
@@ -615,11 +655,15 @@ class ListingService
     }
 
     /**
-     * Găsește un plan de promovare după ID.
+     * Găsește un plan de promovare după ID, din cache.
      */
     public function getPromotionPlanById(int|string $id): ?PromotionPlan
     {
-        return $this->promotionPlanAccessor->getById($id);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_PROMOTION_PLANS,
+            "id.{$id}",
+            fn () => $this->promotionPlanAccessor->getById($id)
+        );
     }
 
     /**
@@ -696,11 +740,11 @@ class ListingService
     }
 
     /**
-     * Invalidează cache-ul planurilor de promovare.
+     * Invalidează cache-ul planurilor de promovare și entitățile dependente.
      */
-    public function invalidatePromotionPlansCache(): void
+    public function invalidatePromotionPlansCache(array $context = []): void
     {
-        Cache::forget(self::CACHE_KEY_PROMOTION_PLANS);
+        $this->entityCache->invalidate(EntityCacheService::ENTITY_PROMOTION_PLANS, $context);
     }
 
     /**

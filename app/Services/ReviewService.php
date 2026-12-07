@@ -7,29 +7,43 @@ use App\Events\ReviewCreated;
 use App\Models\Review;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Log;
 
 class ReviewService
 {
     public function __construct(
-        protected ReviewAccessor $reviewAccessor
+        protected ReviewAccessor $reviewAccessor,
+        protected EntityCacheService $entityCache
     ) {
     }
 
     /**
-     * Returnează recenziile publice vizibile (is_hidden = false) pentru anunțuri active.
+     * Returnează recenziile publice vizibile (is_hidden = false) pentru anunțuri active, din cache.
      */
     public function getVisibleReviewsPaginated(int $perPage = 10): LengthAwarePaginator
     {
-        return $this->reviewAccessor->getVisiblePaginated($perPage);
+        $page = Paginator::resolveCurrentPage('page');
+
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_REVIEWS,
+            "visible.paginated.per.{$perPage}.page.{$page}",
+            fn () => $this->reviewAccessor->getVisiblePaginated($perPage)
+        );
     }
 
     /**
-     * Returnează recenziile unei listări (implicit doar cele vizibile).
+     * Returnează recenziile unei listări (implicit doar cele vizibile), din cache.
      */
     public function getReviewsForListing(int|string $listingId, bool $visibleOnly = true): Collection
     {
-        return $this->reviewAccessor->getByListingId($listingId, $visibleOnly);
+        $scope = $visibleOnly ? 'visible' : 'all';
+
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_REVIEWS,
+            "listing.{$listingId}.{$scope}",
+            fn () => $this->reviewAccessor->getByListingId($listingId, $visibleOnly)
+        );
     }
 
     /**
@@ -42,6 +56,11 @@ class ReviewService
 
         $review = $this->reviewAccessor->create($data);
         $review->loadMissing(['listing', 'author']);
+        $this->invalidateReviewsCache([
+            'action' => 'create',
+            'review_id' => $review->id,
+            'listing_id' => $review->listing_id,
+        ]);
 
         Log::info('Review created', [
             'review_id' => $review->id,
@@ -70,6 +89,11 @@ class ReviewService
         }
 
         $this->reviewAccessor->update($id, $data);
+        $this->invalidateReviewsCache([
+            'action' => 'update',
+            'review_id' => $id,
+            'listing_id' => $review->listing_id,
+        ]);
 
         Log::info('Review updated by author', [
             'review_id' => $id,
@@ -97,6 +121,11 @@ class ReviewService
 
         $listingId = (int) $review->listing_id;
         $this->reviewAccessor->delete($id);
+        $this->invalidateReviewsCache([
+            'action' => 'delete',
+            'review_id' => $id,
+            'listing_id' => $listingId,
+        ]);
 
         Log::info('Review deleted by author', [
             'review_id' => $id,
@@ -115,6 +144,12 @@ class ReviewService
         $review = $this->reviewAccessor->toggleHidden($id);
 
         if ($review) {
+            $this->invalidateReviewsCache([
+                'action' => 'toggle_visibility',
+                'review_id' => $review->id,
+                'is_hidden' => $review->is_hidden,
+            ]);
+
             Log::info('Review visibility toggled', [
                 'review_id' => $review->id,
                 'is_hidden' => $review->is_hidden,
@@ -133,6 +168,11 @@ class ReviewService
         $hidden = $this->reviewAccessor->setHidden($id, true);
 
         if ($hidden) {
+            $this->invalidateReviewsCache([
+                'action' => 'hide',
+                'review_id' => $id,
+            ]);
+
             Log::info('Review logically hidden (is_hidden = true)', [
                 'review_id' => $id,
                 'acting_user_id' => $actingUserId,
@@ -145,5 +185,13 @@ class ReviewService
         }
 
         return $hidden;
+    }
+
+    /**
+     * Invalidează cache-ul pentru recenzii și entitățile dependente.
+     */
+    public function invalidateReviewsCache(array $context = []): void
+    {
+        $this->entityCache->invalidate(EntityCacheService::ENTITY_REVIEWS, $context);
     }
 }

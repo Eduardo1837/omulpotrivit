@@ -11,48 +11,69 @@ use Illuminate\Support\Facades\Log;
 class UserService
 {
     public function __construct(
-        protected UserAccessor $userAccessor
+        protected UserAccessor $userAccessor,
+        protected EntityCacheService $entityCache
     ) {
     }
 
     /**
-     * Returnează toți utilizatorii cu listările lor pentru panoul de administrare.
+     * Returnează toți utilizatorii cu listările lor pentru panoul de administrare, din cache.
      */
     public function getAllUsersWithListings(): Collection
     {
-        return $this->userAccessor->getAllWithListings();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_USERS,
+            'all.with_listings',
+            fn () => $this->userAccessor->getAllWithListings()
+        );
     }
 
     /**
-     * Returnează toți utilizatorii (ex. pentru selectoare/dropdown-uri).
+     * Returnează toți utilizatorii (ex. pentru selectoare/dropdown-uri), din cache.
      */
     public function getAllUsers(): Collection
     {
-        return $this->userAccessor->getAll();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_USERS,
+            'all',
+            fn () => $this->userAccessor->getAll()
+        );
     }
 
     /**
-     * Returnează utilizatorii non-admin eligibili ca furnizori.
+     * Returnează utilizatorii non-admin eligibili ca furnizori, din cache.
      */
     public function getAllProviders(): Collection
     {
-        return $this->userAccessor->getAllProviders();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_USERS,
+            'providers',
+            fn () => $this->userAccessor->getAllProviders()
+        );
     }
 
     /**
-     * Găsește un utilizator după ID.
+     * Găsește un utilizator după ID, din cache.
      */
     public function getUserById(int|string $id): ?User
     {
-        return $this->userAccessor->getById($id);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_USERS,
+            "id.{$id}",
+            fn () => $this->userAccessor->getById($id)
+        );
     }
 
     /**
-     * Returnează numărul total de utilizatori.
+     * Returnează numărul total de utilizatori, din cache.
      */
     public function countUsers(): int
     {
-        return $this->userAccessor->count();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_USERS,
+            'count',
+            fn () => $this->userAccessor->count()
+        );
     }
 
     /**
@@ -65,6 +86,10 @@ class UserService
         }
 
         $user = $this->userAccessor->create($data);
+        $this->invalidateUsersCache([
+            'action' => 'create',
+            'user_id' => $user->id,
+        ]);
 
         Log::info('Admin created user', [
             'created_user_id' => $user->id,
@@ -91,6 +116,11 @@ class UserService
         $updated = $this->userAccessor->update($id, $data);
 
         if ($updated) {
+            $this->invalidateUsersCache([
+                'action' => 'update',
+                'user_id' => $id,
+            ]);
+
             Log::info('Admin updated user', [
                 'target_user_id' => $id,
                 'acting_user_id' => $actingUserId,
@@ -120,6 +150,11 @@ class UserService
         $deleted = $this->userAccessor->delete($id);
 
         if ($deleted) {
+            $this->invalidateUsersCache([
+                'action' => 'delete',
+                'user_id' => $id,
+            ]);
+
             Log::warning('Admin deleted user', [
                 'target_user_id' => $id,
                 'acting_user_id' => $actingUserId,
@@ -142,10 +177,22 @@ class UserService
             'phone' => $data['phone'] ?? null,
             'role' => 'user',
         ]);
+        $this->invalidateUsersCache([
+            'action' => 'register_api',
+            'user_id' => $user->id,
+        ]);
 
         Log::info('User registered via API', ['user_id' => $user->id]);
 
         return $user;
+    }
+
+    /**
+     * Invalidează cache-ul pentru utilizatori și entitățile dependente.
+     */
+    public function invalidateUsersCache(array $context = []): void
+    {
+        $this->entityCache->invalidate(EntityCacheService::ENTITY_USERS, $context);
     }
 
     /**

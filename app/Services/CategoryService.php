@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Accessors\CategoryAccessor;
 use App\Models\Category;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class CategoryService
@@ -15,7 +14,8 @@ class CategoryService
     public const CACHE_TTL_SECONDS = 300;
 
     public function __construct(
-        protected CategoryAccessor $categoryAccessor
+        protected CategoryAccessor $categoryAccessor,
+        protected EntityCacheService $entityCache
     ) {
     }
 
@@ -24,9 +24,11 @@ class CategoryService
      */
     public function getAllCategories(): Collection
     {
-        return Cache::remember(self::CACHE_KEY_ALL_CATEGORIES, self::CACHE_TTL_SECONDS, function () {
-            return $this->categoryAccessor->getAll();
-        });
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_CATEGORIES,
+            'all',
+            fn () => $this->categoryAccessor->getAll()
+        );
     }
 
     /**
@@ -34,17 +36,23 @@ class CategoryService
      */
     public function getAllCategoriesWithActiveListings(): Collection
     {
-        return Cache::remember(self::CACHE_KEY_ACTIVE_CATEGORIES, self::CACHE_TTL_SECONDS, function () {
-            return $this->categoryAccessor->getAllWithActiveListings();
-        });
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_CATEGORIES,
+            'active',
+            fn () => $this->categoryAccessor->getAllWithActiveListings()
+        );
     }
 
     /**
-     * Găsește o categorie după ID.
+     * Găsește o categorie după ID, din cache.
      */
     public function getCategoryById(int|string $id): ?Category
     {
-        return $this->categoryAccessor->getById($id);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_CATEGORIES,
+            "id.{$id}",
+            fn () => $this->categoryAccessor->getById($id)
+        );
     }
 
     /**
@@ -94,11 +102,10 @@ class CategoryService
     }
 
     /**
-     * Invalidează cheile de cache pentru categorii.
+     * Invalidează cache-ul pentru categorii și entitățile dependente.
      */
-    public function invalidateCategoriesCache(): void
+    public function invalidateCategoriesCache(array $context = []): void
     {
-        Cache::forget(self::CACHE_KEY_ALL_CATEGORIES);
-        Cache::forget(self::CACHE_KEY_ACTIVE_CATEGORIES);
+        $this->entityCache->invalidate(EntityCacheService::ENTITY_CATEGORIES, $context);
     }
 }
