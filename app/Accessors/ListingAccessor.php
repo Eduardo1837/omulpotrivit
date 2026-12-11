@@ -133,7 +133,8 @@ class ListingAccessor
      */
     public function countByUserId(int|string $userId, bool $activeOnly = true): int
     {
-        $query = Listing::where('provider_id', $userId);
+        $query = Listing::where('provider_id', $userId)
+            ->where('status', '!=', 'deleted');
 
         if ($activeOnly) {
             $query->where('status', 'activ');
@@ -148,6 +149,7 @@ class ListingAccessor
     public function countFreeByUserId(int|string $userId, bool $activeOnly = true): int
     {
         $query = Listing::where('provider_id', $userId)
+            ->where('status', '!=', 'deleted')
             ->where('is_featured', false);
 
         if ($activeOnly) {
@@ -174,6 +176,7 @@ class ListingAccessor
     public function countFeaturedByUserId(int|string $userId, bool $activeOnly = true): int
     {
         $query = Listing::where('provider_id', $userId)
+            ->where('status', '!=', 'deleted')
             ->where('is_featured', true);
 
         if ($activeOnly) {
@@ -232,22 +235,6 @@ class ListingAccessor
     public function countAll(): int
     {
         return Listing::where('status', '!=', 'deleted')->count();
-    }
-
-    /**
-     * Salvare entitate nouă (echivalent AddEntity din cerință)
-     */
-    public function addEntity(array $data): Listing
-    {
-        return $this->create($data);
-    }
-
-    /**
-     * Actualizare entitate existentă (echivalent UpdateEntity din cerință)
-     */
-    public function updateEntity(int|string $id, array $data): bool
-    {
-        return $this->update($id, $data);
     }
 
     /**

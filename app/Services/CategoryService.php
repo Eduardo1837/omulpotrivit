@@ -9,10 +9,6 @@ use Illuminate\Support\Facades\Log;
 
 class CategoryService
 {
-    public const CACHE_KEY_ALL_CATEGORIES = 'categories.all';
-    public const CACHE_KEY_ACTIVE_CATEGORIES = 'categories.active';
-    public const CACHE_TTL_SECONDS = 300;
-
     public function __construct(
         protected CategoryAccessor $categoryAccessor,
         protected EntityCacheService $entityCache,
@@ -95,10 +91,23 @@ class CategoryService
     }
 
     /**
-     * Șterge o categorie și invalidează cache-ul.
+     * Returnează categoriile disponibile ca părinte pentru o categorie dată (excluzând categoria curentă).
+     */
+    public function getParentCandidatesFor(int|string $excludeId): Collection
+    {
+        return $this->getAllCategories()->reject(fn ($item) => (int) $item->id === (int) $excludeId);
+    }
+
+    /**
+     * Șterge o categorie (doar dacă nu are listări neșterse) și invalidează cache-ul.
      */
     public function deleteCategory(int|string $id): bool
     {
+        $category = $this->categoryAccessor->getById($id);
+        if (!$category || $category->listings->isNotEmpty()) {
+            return false;
+        }
+
         $deleted = $this->categoryAccessor->delete($id);
 
         if ($deleted) {

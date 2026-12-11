@@ -17,6 +17,18 @@ class StatEventAccessor
     }
 
     /**
+     * Înregistrează un lot de evenimente de statistică printr-un singur INSERT bulk.
+     */
+    public function createMany(array $rows): bool
+    {
+        if (empty($rows)) {
+            return true;
+        }
+
+        return StatEvent::insert($rows);
+    }
+
+    /**
      * Returnează numărul total de evenimente pentru un anunț după tip ('home_impression', 'click').
      */
     public function countByListingAndType(int|string $listingId, string $eventType): int

@@ -867,18 +867,25 @@ class ListingService
      */
     public function recordHomeImpressions(Collection $listings, ?int $viewerId = null): void
     {
+        $now = now();
+        $rows = [];
+
         foreach ($listings->values() as $index => $listing) {
             if ($viewerId !== null && (int) $listing->provider_id === $viewerId) {
                 continue;
             }
 
-            $this->statEventAccessor->create([
+            $rows[] = [
                 'viewer_id' => $viewerId,
                 'listing_id' => $listing->id,
                 'eventType' => 'home_impression',
                 'resultPosition' => $index + 1,
-            ]);
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
         }
+
+        $this->statEventAccessor->createMany($rows);
     }
 
     /**
