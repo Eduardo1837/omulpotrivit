@@ -11,6 +11,11 @@ class Promotion extends Model
         'startsAt', 'endsAt', 'status'
     ];
 
+    protected $casts = [
+        'startsAt' => 'datetime',
+        'endsAt' => 'datetime',
+    ];
+
     public function plan()
     {
         return $this->belongsTo(PromotionPlan::class, 'plan_id');

@@ -20,6 +20,12 @@ class Listing extends Model
         'is_featured'
     ];
 
+    protected $casts = [
+        'price' => 'decimal:2',
+        'views_count' => 'integer',
+        'is_featured' => 'boolean',
+    ];
+
    
     public function provider()
     {
