@@ -16,9 +16,8 @@
             <!-- Quick Sub-Navigation Between Sections -->
             <x-admin-nav :breadcrumbs="['Anunțuri' => route('admin.listings.index'), 'Recenzii ('.$listing->title.')' => null]" />
 
-            @if(session('success'))
-                <div class="mb-6 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">{{ session('success') }}</div>
-            @endif
+            <x-alert type="success" :message="session('success')" />
+            <x-alert type="error" :message="session('error')" />
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl border border-gray-200/80 p-6 overflow-x-auto">
                 <table class="min-w-full text-left border-collapse">
