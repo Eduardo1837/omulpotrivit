@@ -159,48 +159,15 @@
         </div>
     </div>
 
-    <style>
-        @keyframes drawCheck {
-            from { stroke-dashoffset: 36; }
-            to { stroke-dashoffset: 0; }
-        }
-        @keyframes popIn {
-            0% { transform: scale(0.4); opacity: 0; }
-            70% { transform: scale(1.12); opacity: 1; }
-            100% { transform: scale(1); opacity: 1; }
-        }
-        @keyframes smileReveal {
-            0% {
-                clip-path: inset(100% 0 0 0);
-                opacity: 0;
-            }
-            100% {
-                clip-path: inset(0 0 0 0);
-                opacity: 1;
-            }
-        }
-        .checkmark-path {
-            stroke-dasharray: 36;
-            stroke-dashoffset: 36;
-            animation: drawCheck 0.45s 0.45s ease-out forwards;
-        }
-    </style>
-
     <script>
         let selectedPlanId = @json($activePlanId ?? null);
         let loadedPlans = [];
         let pendingPaymentPlan = null;
         let selectedPaymentMethod = 'card';
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const csrfToken = window.OmulPotrivit?.getCsrfToken() ?? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
 
         function showPlanFeedback(message, isError = false) {
-            const banner = document.getElementById('plan-feedback');
-            if (!banner) return;
-            banner.textContent = message;
-            banner.className = isError
-                ? 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-rose-50 border-rose-200 text-rose-800'
-                : 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-emerald-50 border-emerald-200 text-emerald-800';
-            banner.classList.remove('hidden');
+            window.OmulPotrivit?.showFeedback('plan-feedback', message, isError);
         }
 
         function updatePlanBadges(plan) {
@@ -347,11 +314,7 @@
             }
         }
 
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text ?? '';
-            return div.innerHTML;
-        }
+        const escapeHtml = (text) => window.OmulPotrivit.escapeHtml(text);
 
         function renderPlans() {
             const grid = document.getElementById('plans-grid');
