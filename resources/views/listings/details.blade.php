@@ -90,7 +90,7 @@
                                 <div class="flex flex-wrap gap-2">
                                     @foreach($galleryImages as $idx => $img)
                                         <button type="button"
-                                                onclick="document.getElementById('gallery-main-image').src = '{{ $img['url'] }}'"
+                                                data-gallery-src="{{ $img['url'] }}"
                                                 class="rounded-lg overflow-hidden border-2 border-transparent hover:border-indigo-500 focus:border-indigo-500 transition">
                                             <img src="{{ $img['url'] }}" alt="{{ $listing->title }} #{{ $idx + 1 }}" class="w-20 h-16 object-cover">
                                         </button>
@@ -605,6 +605,15 @@
                         }
                     });
                 }
+
+                document.addEventListener('click', (event) => {
+                    const thumb = event.target.closest('[data-gallery-src]');
+                    if (!thumb) return;
+                    const mainImg = document.getElementById('gallery-main-image');
+                    if (mainImg) {
+                        mainImg.src = thumb.getAttribute('data-gallery-src') || '';
+                    }
+                });
 
                 refreshListingDetails();
             });

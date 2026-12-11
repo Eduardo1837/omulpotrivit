@@ -52,7 +52,7 @@
                                 <td class="py-3 px-4 text-sm text-gray-600">{{ $category->parent?->name ?? '-' }}</td>
                                 <td class="py-3 px-4">
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-gray-100 text-gray-800">
-                                        {{ $category->listings->count() }}
+                                        {{ $category->listings_count ?? $category->listings->count() }}
                                     </span>
                                 </td>
                                 <td class="py-3 px-4">

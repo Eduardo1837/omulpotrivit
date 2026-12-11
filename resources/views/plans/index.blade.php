@@ -462,7 +462,7 @@
             } catch (error) {
                 const grid = document.getElementById('plans-grid');
                 if (grid) {
-                    grid.innerHTML = `<div class="col-span-full text-xs text-rose-600 py-4 text-center">${error.message}</div>`;
+                    grid.innerHTML = `<div class="col-span-full text-xs text-rose-600 py-4 text-center">${escapeHtml(error.message)}</div>`;
                 }
             }
         }
