@@ -91,6 +91,7 @@
   - `Auth/LoginRequest.php` — Breeze login validation & rate-limiting.
 - **`app/Http/Resources/`**
   - `ListingResource.php` — JSON DTO transformer for `Listing`.
+  - `ReviewResource.php` — JSON DTO transformer for `Review` (shared across `Api\ReviewController` and `Api\ListingController`).
 - **`app/Models/`**
   - `AppNotification.php`, `Category.php`, `Listing.php`, `Offer.php`, `Payment.php`, `Promotion.php`, `PromotionPlan.php`, `Review.php`, `ServiceRequest.php`, `Skill.php`, `StatEvent.php`, `Tag.php`, `User.php`.
 - **`app/Providers/`**
@@ -118,7 +119,7 @@
 - `database.sqlite` — Local SQLite database file.
 
 ### `resources/`
-- `css/app.css`, `js/app.js`, `js/bootstrap.js` — Frontend asset entry points.
+- `css/app.css`, `js/app.js`, `js/bootstrap.js`, `js/lib/dom.js`, `js/lib/api.js` — Frontend asset entry points and shared `window.OmulPotrivit` helpers (`escapeHtml`, `getCsrfToken`, `showFeedback`, `apiFetch`).
 - `views/` — Blade templates (see Section 7 for the full view map).
 
 ### `tests/`
@@ -338,6 +339,7 @@ Transforms a `Listing` model into a localized Romanian JSON payload:
 - **`layouts/navigation.blade.php`**: Top navigation with links to `home`, `listings.index`, `listings.my`, `listings.create`, conditional `admin.dashboard` (when `Auth::user()?->role === 'admin'`), and user dropdown (`profile.edit`, `logout`).
 - **`layouts/guest.blade.php`** (`<x-guest-layout>` via `GuestLayout.php`): Centered card shell used for auth pages and `auth/auth-required.blade.php`.
 - **`components/admin-nav.blade.php`** (`<x-admin-nav :breadcrumbs="..." />`): Admin sub-navigation bar linking `admin.dashboard`, `admin.users.index`, `admin.listings.index`, public site shortcut (`url('/')`), and optional breadcrumbs.
+- **`components/{alert,validation-errors,badge,confirm-delete-modal,listing-card}.blade.php`**: Shared application UI components for flash alerts, validation error summaries, status/featured badges, Jira-style delete confirmation modals, and listing cards.
 - **`components/*`**: Standard Breeze Blade UI components (`application-logo`, `auth-session-status`, `danger-button`, `dropdown`, `dropdown-link`, `input-error`, `input-label`, `modal`, `nav-link`, `primary-button`, `responsive-nav-link`, `secondary-button`, `text-input`).
 
 ### Page Views & Styling Split
@@ -356,7 +358,7 @@ Transforms a `Listing` model into a localized Romanian JSON payload:
 | `listings/edit.blade.php` | `<x-app-layout>` (Tailwind) + client-side `fetch('/api/listings/{id}/own', 'PUT /api/listings/{id}')` | `ListingController@edit` |
 | `reviews/index.blade.php` | `<x-app-layout>` (Tailwind) + client-side `fetch('/api/reviews')` | `ReviewController@index` |
 | `reviews/create.blade.php` | `<x-app-layout>` (Tailwind) + client-side `fetch('/api/listings', 'POST /api/listings/{id}/reviews')` | `ReviewController@create` |
-| `laborator.blade.php` | **Standalone HTML + inline `<style>`** | `GET /laborator` |
+| `laborator.blade.php` | `<x-app-layout>` (Tailwind) | `GET /laborator` |
 | `admin/dashboard.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@dashboard` |
 | `admin/users/index.blade.php`, `admin/users/create.blade.php`, `admin/users/edit.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@index`, `createUser`, `edit` |
 | `admin/listings/index.blade.php`, `admin/listings/edit.blade.php`, `admin/listings/reviews.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@listingsIndex`, `editListing`, `listingReviews` |
