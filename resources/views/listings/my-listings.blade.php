@@ -142,7 +142,8 @@
                                         type="button"
                                         title="Șterge permanent"
                                         aria-label="Șterge permanent"
-                                        onclick="openDeleteModal({{ $listing->id }}, '{{ addslashes($listing->title) }}')"
+                                        data-delete-listing-id="{{ $listing->id }}"
+                                        data-delete-listing-title="{{ $listing->title }}"
                                         class="inline-flex items-center justify-center w-8 h-8 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg transition">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
@@ -461,7 +462,11 @@
                     return;
                 }
 
-                syncListingPromotionUI(listingId, Boolean(data.listing?.este_promovat), data.listing?.status);
+                const isNowFeatured = Boolean(data.listing?.este_promovat);
+                syncListingPromotionUI(listingId, isNowFeatured, data.listing?.status);
+                if (isNowFeatured) {
+                    loadListingAnalytics(listingId);
+                }
                 await refreshUserQuotas();
                 window.dispatchEvent(new CustomEvent('notifications-updated'));
                 showApiFeedback(data.message || 'Anunțul a fost promovat!');
@@ -495,7 +500,11 @@
                     return;
                 }
 
-                syncListingPromotionUI(listingId, Boolean(data.listing?.este_promovat), data.listing?.status);
+                const isNowFeatured = Boolean(data.listing?.este_promovat);
+                syncListingPromotionUI(listingId, isNowFeatured, data.listing?.status);
+                if (isNowFeatured) {
+                    loadListingAnalytics(listingId);
+                }
                 await refreshUserQuotas();
                 showApiFeedback(data.message || 'Promovarea a fost anulată.');
             } catch (error) {
@@ -655,6 +664,13 @@
                     const impHeight = Math.max(4, Math.round((imp / maxVal) * 110));
                     const clkHeight = Math.max(4, Math.round((clk / maxVal) * 110));
 
+                    const safeLabel = String(day.label ?? '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+
                     return `
                         <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0">
                             <div class="flex items-end justify-center gap-1 w-full h-32">
@@ -667,7 +683,7 @@
                                     <div class="w-3 sm:w-4 bg-emerald-500 rounded-t transition-all" style="height: ${clkHeight}px" title="Click-uri: ${clk}"></div>
                                 </div>
                             </div>
-                            <span class="text-[10px] text-gray-500 mt-1.5 truncate w-full text-center">${day.label}</span>
+                            <span class="text-[10px] text-gray-500 mt-1.5 truncate w-full text-center">${safeLabel}</span>
                         </div>
                     `;
                 }).join('');
@@ -675,6 +691,15 @@
                 chartEl.innerHTML = '<div class="w-full text-center text-xs text-rose-400 py-12">Eroare la încărcarea graficului.</div>';
             }
         }
+
+        document.addEventListener('click', (event) => {
+            const btn = event.target.closest('[data-delete-listing-id]');
+            if (!btn) return;
+            openDeleteModal(
+                Number(btn.getAttribute('data-delete-listing-id')),
+                btn.getAttribute('data-delete-listing-title') || ''
+            );
+        });
 
         document.addEventListener('DOMContentLoaded', () => {
             @if(!($isAdminPreview ?? false))

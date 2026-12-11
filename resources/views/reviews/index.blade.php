@@ -82,7 +82,9 @@
                 .replace(/'/g, '&#39;');
 
             try {
-                const response = await fetch('/api/reviews', {
+                const currentPage = new URLSearchParams(window.location.search).get('page');
+                const apiUrl = currentPage ? `/api/reviews?page=${encodeURIComponent(currentPage)}` : '/api/reviews';
+                const response = await fetch(apiUrl, {
                     headers: { 'Accept': 'application/json' },
                     credentials: 'same-origin',
                 });

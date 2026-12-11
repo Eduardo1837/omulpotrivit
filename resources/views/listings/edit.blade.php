@@ -157,15 +157,21 @@
                         const wrapper = document.createElement('div');
                         wrapper.id = `listing-image-${img.id}`;
                         wrapper.className = 'relative group rounded-lg overflow-hidden border border-gray-200';
-                        wrapper.innerHTML = `
-                            <img src="${img.url}" alt="Imagine anunț" class="w-full h-24 object-cover">
-                            <button type="button"
-                                    data-delete-image="${img.id}"
-                                    title="Șterge imaginea"
-                                    class="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center shadow">
-                                &times;
-                            </button>
-                        `;
+
+                        const imageEl = document.createElement('img');
+                        imageEl.src = String(img.url || '');
+                        imageEl.alt = 'Imagine anunț';
+                        imageEl.className = 'w-full h-24 object-cover';
+
+                        const deleteBtn = document.createElement('button');
+                        deleteBtn.type = 'button';
+                        deleteBtn.setAttribute('data-delete-image', String(img.id));
+                        deleteBtn.title = 'Șterge imaginea';
+                        deleteBtn.className = 'absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center shadow';
+                        deleteBtn.textContent = '×';
+
+                        wrapper.appendChild(imageEl);
+                        wrapper.appendChild(deleteBtn);
                         existingImagesContainer.appendChild(wrapper);
                     });
                 };
