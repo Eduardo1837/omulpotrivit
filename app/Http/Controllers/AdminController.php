@@ -258,8 +258,7 @@ class AdminController extends Controller
             abort(404);
         }
 
-        $categories = $this->categoryService->getAllCategories()
-            ->reject(fn ($item) => (int) $item->id === (int) $id);
+        $categories = $this->categoryService->getParentCandidatesFor($id);
 
         return view('admin.categories.edit', compact('category', 'categories'));
     }
@@ -289,12 +288,10 @@ class AdminController extends Controller
             abort(404);
         }
 
-        if ($category->listings->isNotEmpty()) {
+        if (!$this->categoryService->deleteCategory($id)) {
             return redirect()->route('admin.categories.index')
                 ->with('error', 'Cannot delete a category that still has listings.');
         }
-
-        $this->categoryService->deleteCategory($id);
 
         return redirect()->route('admin.categories.index')->with('success', 'Category deleted successfully.');
     }

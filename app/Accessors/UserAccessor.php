@@ -92,6 +92,24 @@ class UserAccessor
     }
 
     /**
+     * Actualizează parola (și opțional remember_token) pentru un utilizator.
+     */
+    public function updatePassword(int|string $id, string $hashedPassword, ?string $rememberToken = null): bool
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return false;
+        }
+
+        $attributes = ['password' => $hashedPassword];
+        if ($rememberToken !== null) {
+            $attributes['remember_token'] = $rememberToken;
+        }
+
+        return (bool) $user->forceFill($attributes)->save();
+    }
+
+    /**
      * Șterge un utilizator după ID.
      */
     public function delete(int|string $id): bool

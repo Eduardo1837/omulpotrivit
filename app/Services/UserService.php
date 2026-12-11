@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class UserService
 {
@@ -243,6 +244,32 @@ class UserService
         ], $user->id);
 
         return $user;
+    }
+
+    /**
+     * Actualizează parola utilizatorului (cu invalidare cache și logare structurată).
+     */
+    public function updatePassword(int|string $userId, string $plainPassword, bool $regenerateRememberToken = false): bool
+    {
+        $rememberToken = $regenerateRememberToken ? Str::random(60) : null;
+        $updated = $this->userAccessor->updatePassword($userId, Hash::make($plainPassword), $rememberToken);
+
+        if ($updated) {
+            $this->invalidateUsersCache([
+                'action' => $regenerateRememberToken ? 'password_reset' : 'password_updated',
+                'user_id' => $userId,
+            ]);
+
+            $this->entityLog->info(
+                EntityLogService::ENTITY_USER,
+                $regenerateRememberToken ? 'password_reset' : 'password_updated',
+                $userId,
+                [],
+                (int) $userId
+            );
+        }
+
+        return $updated;
     }
 
     /**
