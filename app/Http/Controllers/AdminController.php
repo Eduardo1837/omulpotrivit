@@ -106,11 +106,9 @@ class AdminController extends Controller
             abort(404);
         }
 
-        if ((int) $user->id === auth()->id()) {
+        if (!$this->userService->deleteUser($id, auth()->id())) {
             return redirect()->route('admin.users.index')->with('error', 'You cannot delete yourself.');
         }
-
-        $this->userService->deleteUser($id, auth()->id());
 
         return redirect()->route('admin.users.index')->with('success', 'User deleted successfully.');
     }
@@ -158,14 +156,14 @@ class AdminController extends Controller
             'provider_id' => (int) $validated['provider_id'],
             'status' => $validated['status'],
             'is_featured' => $request->boolean('is_featured'),
-        ], auth()->id());
+        ], auth()->id(), isAdmin: true);
 
         return redirect()->route('admin.listings.index')->with('success', 'Listing updated successfully.');
     }
 
     public function toggleListingStatus($id)
     {
-        $listing = $this->listingService->toggleListingStatus($id, auth()->id());
+        $listing = $this->listingService->toggleListingStatus($id, auth()->id(), isAdmin: true);
         if (!$listing) {
             abort(404);
         }
@@ -182,7 +180,7 @@ class AdminController extends Controller
                 ->with('error', 'Type "delete" to confirm deletion.');
         }
 
-        $deleted = $this->listingService->markListingAsDeleted($id, auth()->id());
+        $deleted = $this->listingService->markListingAsDeleted($id, auth()->id(), isAdmin: true);
         if (!$deleted) {
             abort(404);
         }

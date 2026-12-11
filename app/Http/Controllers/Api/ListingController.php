@@ -125,7 +125,7 @@ class ListingController extends Controller
             return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
         }
 
-        if ((int) $listing->provider_id !== $userId && auth()->user()?->role !== 'admin') {
+        if (!$this->listingService->canUserManageListing($listing, $userId, auth()->user()?->role === 'admin')) {
             return response()->json(['message' => 'Nu ai permisiunea să accesezi acest anunț.'], 403);
         }
 
@@ -148,7 +148,7 @@ class ListingController extends Controller
             return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
         }
 
-        if ((int) $listing->provider_id !== $userId && auth()->user()?->role !== 'admin') {
+        if (!$this->listingService->canUserManageListing($listing, $userId, auth()->user()?->role === 'admin')) {
             return response()->json(['message' => 'Nu ai permisiunea să accesezi statisticile acestui anunț.'], 403);
         }
 
@@ -226,7 +226,8 @@ class ListingController extends Controller
             return response()->json(['message' => 'Entitatea nu a fost găsită.'], 404);
         }
 
-        if ((int) $listing->provider_id !== $userId && auth()->user()?->role !== 'admin') {
+        $isAdmin = auth()->user()?->role === 'admin';
+        if (!$this->listingService->canUserManageListing($listing, $userId, $isAdmin)) {
             return response()->json(['message' => 'Nu ai permisiunea să actualizezi acest anunț.'], 403);
         }
 
@@ -247,7 +248,7 @@ class ListingController extends Controller
         }
         unset($validated['images']);
 
-        $this->listingService->updateListing($id, $validated, $userId);
+        $this->listingService->updateListing($id, $validated, $userId, $isAdmin);
 
         if ($request->hasFile('images')) {
             $this->listingService->uploadListingImages($id, $request->file('images'));
@@ -393,7 +394,7 @@ class ListingController extends Controller
             return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
         }
 
-        if ((int) $listing->provider_id !== $userId) {
+        if (!$this->listingService->canUserManageListing($listing, $userId)) {
             return response()->json(['message' => 'Nu ai permisiunea să modifici acest anunț.'], 403);
         }
 
@@ -421,7 +422,7 @@ class ListingController extends Controller
             return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
         }
 
-        if ((int) $listing->provider_id !== $userId) {
+        if (!$this->listingService->canUserManageListing($listing, $userId)) {
             return response()->json(['message' => 'Nu ai permisiunea să ștergi acest anunț.'], 403);
         }
 

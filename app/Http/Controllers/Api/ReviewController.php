@@ -56,15 +56,11 @@ class ReviewController extends Controller
             return response()->json(['message' => 'Neautentificat.'], 401);
         }
 
-        $listing = $this->listingService->getActiveListingById($id);
-        if (!$listing) {
-            return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
-        }
-
-        if ((int) $listing->provider_id === (int) $authorId) {
+        $eligibilityError = $this->reviewService->checkReviewEligibility($id, (int) $authorId);
+        if ($eligibilityError !== null) {
             return response()->json([
-                'message' => 'Nu poți lăsa o recenzie propriului tău anunț.',
-            ], 403);
+                'message' => $eligibilityError['message'],
+            ], $eligibilityError['status']);
         }
 
         $validated = $request->validate([
@@ -72,20 +68,11 @@ class ReviewController extends Controller
             'comment' => ['required', 'string', 'max:1000'],
         ]);
 
-        $existing = $this->reviewService->getReviewsForListing($id, visibleOnly: false)
-            ->firstWhere('author_id', $authorId);
-
-        if ($existing) {
-            return response()->json([
-                'message' => 'Ai lăsat deja o recenzie pentru acest anunț.',
-            ], 422);
-        }
-
         $review = $this->reviewService->createReview([
             'listing_id' => (int) $id,
             'rating' => (int) $validated['rating'],
             'comment' => $validated['comment'],
-        ], $authorId);
+        ], (int) $authorId);
 
         return response()->json([
             'message' => 'Recenzia a fost adăugată cu succes!',

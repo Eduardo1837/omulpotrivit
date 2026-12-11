@@ -19,6 +19,18 @@ class ListingController extends Controller
     }
 
     /**
+     * Pagina de laborator: afișează categoriile și listările din categoria 1 prin Services.
+     */
+    public function laborator()
+    {
+        $categoriesEager = $this->categoryService->getAllCategories();
+        $categoriesLazy = $this->categoryService->getAllCategoriesWithActiveListings();
+        $listingsFromCategory = $this->listingService->getActiveListingsByCategory(1);
+
+        return view('laborator', compact('categoriesEager', 'categoriesLazy', 'listingsFromCategory'));
+    }
+
+    /**
      * Pagina principală: afișează categoriile și cele mai recente/promovate listări active.
      */
     public function home()
@@ -218,7 +230,7 @@ class ListingController extends Controller
             abort(404, 'Anunțul nu există.');
         }
 
-        if ((int) $listing->provider_id !== auth()->id() && auth()->user()?->role !== 'admin') {
+        if (!$this->listingService->canUserManageListing($listing, auth()->id(), auth()->user()?->role === 'admin')) {
             abort(403, 'Nu ai permisiunea să editezi acest anunț.');
         }
 
@@ -240,7 +252,8 @@ class ListingController extends Controller
             abort(404, 'Anunțul nu există.');
         }
 
-        if ((int) $listing->provider_id !== auth()->id() && auth()->user()?->role !== 'admin') {
+        $isAdmin = auth()->user()?->role === 'admin';
+        if (!$this->listingService->canUserManageListing($listing, auth()->id(), $isAdmin)) {
             abort(403, 'Nu ai permisiunea să actualizezi acest anunț.');
         }
 
@@ -255,7 +268,7 @@ class ListingController extends Controller
 
         $validated['is_featured'] = $request->boolean('is_featured');
 
-        $this->listingService->updateListing($id, $validated, auth()->id());
+        $this->listingService->updateListing($id, $validated, auth()->id(), $isAdmin);
 
         return redirect()->route('listings.my')->with('success', 'Anunțul a fost actualizat cu succes!');
     }
