@@ -176,10 +176,9 @@ class ListingController extends Controller
             return response()->json(['message' => 'Administratorii nu pot crea anunțuri.'], 403);
         }
 
-        $isFeatured = $request->boolean('is_featured');
-        if (!$this->listingService->canUserCreateListing($userId, $isFeatured)) {
+        if (!$this->listingService->canUserCreateListing($userId, false)) {
             return response()->json([
-                'message' => 'Ai atins limita de 1 anunț gratuit. Poți publica anunțuri suplimentare doar dacă sunt promovate.',
+                'message' => 'Ai atins limita de 1 anunț gratuit. Promovează anunțul existent dintr-un plan activ pentru a elibera slotul gratuit.',
             ], 403);
         }
 
@@ -190,13 +189,12 @@ class ListingController extends Controller
             'priceType'   => 'nullable|string',
             'city'        => 'required|string|max:100',
             'category_id' => 'required|exists:categories,id',
-            'is_featured' => 'nullable|boolean',
             'images'      => 'nullable|array|max:8',
             'images.*'    => 'image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         $validated['priceType'] = $validated['priceType'] ?? 'fix';
-        $validated['is_featured'] = $request->boolean('is_featured');
+        $validated['is_featured'] = false;
         unset($validated['images']);
 
         $listing = $this->listingService->createListing($validated, $userId);
@@ -238,12 +236,11 @@ class ListingController extends Controller
             'priceType'   => 'sometimes|required|string',
             'city'        => 'sometimes|required|string|max:100',
             'category_id' => 'sometimes|required|exists:categories,id',
-            'is_featured' => 'nullable|boolean',
             'images'      => 'nullable|array|max:8',
             'images.*'    => 'image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
-        if ($request->has('is_featured')) {
+        if ($isAdmin && $request->has('is_featured')) {
             $validated['is_featured'] = $request->boolean('is_featured');
         }
         unset($validated['images']);
@@ -408,7 +405,7 @@ class ListingController extends Controller
 
     /**
      * DELETE /api/listings/{id}
-     * Ștergere permanentă (cu confirm_delete === 'delete') sau logică a unui anunț
+     * Ștergere logică definitivă (status = 'deleted' cu confirm_delete === 'delete') sau dezactivare (status = 'inactiv')
      */
     public function destroy(Request $request, int|string $id): JsonResponse
     {

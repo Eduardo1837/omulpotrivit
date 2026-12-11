@@ -16,11 +16,6 @@ use Illuminate\Support\Facades\Storage;
 
 class ListingService
 {
-    public const CACHE_KEY_HOME_LISTINGS = 'home.listings.active';
-    public const CACHE_KEY_ACTIVE_LISTINGS = 'listings.active.all';
-    public const CACHE_KEY_PROMOTION_PLANS = 'promotion_plans.all';
-    public const CACHE_TTL_SECONDS = 300;
-
     public function __construct(
         protected ListingAccessor $listingAccessor,
         protected PromotionPlanAccessor $promotionPlanAccessor,
@@ -541,6 +536,11 @@ class ListingService
         if ($updated) {
             if ($plan) {
                 $this->promotionPlanAccessor->recordUserPromotion($userId, $listingId, $plan);
+                $this->invalidatePromotionPlansCache([
+                    'action' => 'promote_listing',
+                    'user_id' => $userId,
+                    'plan_id' => $plan->id,
+                ]);
             }
             $this->invalidateListingsCache();
             Log::info($isFeatured ? 'Listing promoted via plan' : 'Listing switched to free plan', [
@@ -672,25 +672,6 @@ class ListingService
             $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'marked_deleted', $id, [
                 'status' => 'deleted',
             ], $actingUserId);
-        }
-
-        return $deleted;
-    }
-
-    /**
-     * Ștergere permanentă (fizică) a unei listări din baza de date.
-     */
-    public function forceDeleteListing(int|string $id, ?int $actingUserId = null): bool
-    {
-        $deleted = $this->listingAccessor->delete($id);
-
-        if ($deleted) {
-            $this->invalidateListingsCache();
-            Log::warning('Listing permanently deleted', [
-                'listing_id' => $id,
-                'acting_user_id' => $actingUserId,
-            ]);
-            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'force_deleted', $id, [], $actingUserId);
         }
 
         return $deleted;

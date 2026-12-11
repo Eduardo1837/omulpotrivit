@@ -145,7 +145,45 @@ class UserPlansApiTest extends TestCase
             ->deleteJson("/api/listings/{$listing->id}", ['confirm_delete' => 'delete'])
             ->assertStatus(200);
 
-        $this->assertDatabaseMissing('listings', ['id' => $listing->id]);
+        $this->assertDatabaseHas('listings', [
+            'id' => $listing->id,
+            'status' => 'deleted',
+            'is_featured' => 0,
+        ]);
+    }
+
+    public function test_non_admin_cannot_bypass_free_quota_or_self_promote_via_is_featured(): void
+    {
+        $owner = User::factory()->create(['role' => 'user']);
+        $category = Category::create(['name' => 'IT', 'description' => 'Servicii IT']);
+
+        $firstResponse = $this->actingAs($owner)->postJson('/api/listings', [
+            'title' => 'Primul Anunț',
+            'description' => 'Descriere',
+            'price' => 100,
+            'priceType' => 'fix',
+            'city' => 'Suceava',
+            'category_id' => $category->id,
+            'is_featured' => true,
+        ])->assertStatus(201)
+            ->assertJsonPath('este_promovat', false);
+
+        $firstId = $firstResponse->json('id');
+
+        $this->actingAs($owner)->putJson("/api/listings/{$firstId}", [
+            'is_featured' => true,
+        ])->assertStatus(200)
+            ->assertJsonPath('este_promovat', false);
+
+        $this->actingAs($owner)->postJson('/api/listings', [
+            'title' => 'Al Doilea Anunț',
+            'description' => 'Încercare bypass cotă gratuită',
+            'price' => 120,
+            'priceType' => 'fix',
+            'city' => 'Suceava',
+            'category_id' => $category->id,
+            'is_featured' => true,
+        ])->assertStatus(403);
     }
 
     public function test_my_listings_page_renders_api_controls_and_quotas_without_plans_grid(): void

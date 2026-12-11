@@ -175,6 +175,10 @@ class ListingController extends Controller
      */
     public function create()
     {
+        if (auth()->user()?->role === 'admin') {
+            abort(403, 'Administratorii nu pot crea anunțuri.');
+        }
+
         $canCreateFree = $this->listingService->canUserCreateListing(auth()->id(), false);
         $categories = $this->categoryService->getAllCategories();
 
@@ -194,12 +198,11 @@ class ListingController extends Controller
         }
 
         $userId = auth()->id();
-        $isFeatured = $request->boolean('is_featured');
 
-        if (!$this->listingService->canUserCreateListing($userId, $isFeatured)) {
+        if (!$this->listingService->canUserCreateListing($userId, false)) {
             return redirect()->route('listings.create')
                 ->withInput()
-                ->with('error', 'Ai atins limita de 1 anunț gratuit. Bifează opțiunea de promovare (Featured) pentru a publica un anunț suplimentar.');
+                ->with('error', 'Ai atins limita de 1 anunț gratuit. Promovează anunțul existent dintr-un plan activ pentru a elibera slotul gratuit.');
         }
 
         $validated = $request->validate([
@@ -211,7 +214,7 @@ class ListingController extends Controller
             'category_id' => 'required|exists:categories,id',
         ]);
 
-        $validated['is_featured'] = $isFeatured;
+        $validated['is_featured'] = false;
 
         $listing = $this->listingService->createListing($validated, $userId);
 
@@ -266,7 +269,9 @@ class ListingController extends Controller
             'category_id' => 'required|exists:categories,id',
         ]);
 
-        $validated['is_featured'] = $request->boolean('is_featured');
+        if ($isAdmin && $request->has('is_featured')) {
+            $validated['is_featured'] = $request->boolean('is_featured');
+        }
 
         $this->listingService->updateListing($id, $validated, auth()->id(), $isAdmin);
 
