@@ -74,12 +74,7 @@
             const isAuthenticated = {{ auth()->check() ? 'true' : 'false' }};
             let allListings = [];
 
-            const escapeHtml = (value) => String(value ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
+            const { escapeHtml } = window.OmulPotrivit;
 
             const renderListings = () => {
                 if (!grid) return;

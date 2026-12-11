@@ -296,16 +296,10 @@
     <script>
         let selectedPlanId = @json($activePlanId ?? null);
         let loadedPlans = @json($promotionPlans ?? []);
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const csrfToken = window.OmulPotrivit?.getCsrfToken() ?? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
 
         function showApiFeedback(message, isError = false) {
-            const banner = document.getElementById('api-feedback');
-            if (!banner) return;
-            banner.textContent = message;
-            banner.className = isError
-                ? 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-rose-50 border-rose-200 text-rose-800'
-                : 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-emerald-50 border-emerald-200 text-emerald-800';
-            banner.classList.remove('hidden');
+            window.OmulPotrivit?.showFeedback('api-feedback', message, isError);
         }
 
         function updateQuotasUI(quotas) {
@@ -625,12 +619,7 @@
                     const impHeight = Math.max(4, Math.round((imp / maxVal) * 110));
                     const clkHeight = Math.max(4, Math.round((clk / maxVal) * 110));
 
-                    const safeLabel = String(day.label ?? '')
-                        .replace(/&/g, '&amp;')
-                        .replace(/</g, '&lt;')
-                        .replace(/>/g, '&gt;')
-                        .replace(/"/g, '&quot;')
-                        .replace(/'/g, '&#39;');
+                    const safeLabel = window.OmulPotrivit.escapeHtml(day.label);
 
                     return `
                         <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0">

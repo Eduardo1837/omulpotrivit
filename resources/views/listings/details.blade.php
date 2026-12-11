@@ -309,21 +309,8 @@
                 const leaveReviewForm = document.getElementById('leave-review');
                 const leaveReviewBtn = document.getElementById('leave-review-btn');
 
-                const escapeHtml = (value) => String(value ?? '')
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;')
-                    .replace(/'/g, '&#39;');
-
-                const showFeedback = (message, isError = false) => {
-                    if (!feedbackBox) return;
-                    feedbackBox.textContent = message;
-                    feedbackBox.className = isError
-                        ? 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-rose-50 border-rose-200 text-rose-800'
-                        : 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-emerald-50 border-emerald-200 text-emerald-800';
-                    feedbackBox.classList.remove('hidden');
-                };
+                const { escapeHtml } = window.OmulPotrivit;
+                const showFeedback = (message, isError = false) => window.OmulPotrivit.showFeedback(feedbackBox, message, isError);
 
                 const stars = (rating) => '★'.repeat(rating) + '☆'.repeat(5 - rating);
 

@@ -71,12 +71,7 @@
             const tbody = document.getElementById('reviews-table-body');
             if (!tbody) return;
 
-            const escapeHtml = (value) => String(value ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
+            const { escapeHtml } = window.OmulPotrivit;
 
             try {
                 const currentPage = new URLSearchParams(window.location.search).get('page');
