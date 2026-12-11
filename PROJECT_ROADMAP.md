@@ -70,18 +70,21 @@
   - `EntityLogService.php` — Centralized entity operation logger writing standardized, sanitized entries (`entity`, `action`, `entity_id`, `actor_id`, `actor_role`, `ip`, `method`, `path`, `details`) to the `entities` stack channel (`entities_file` daily `storage/logs/entities-YYYY-MM-DD.log` + conditional `entities_slack` webhook in `config/logging.php`).
 - **`app/Console/Commands/`**
   - `TestSlackLogCommand.php` — Artisan command (`php artisan logs:test-slack`) verifying Slack webhook configuration and sending a test entity log entry.
-  - `ListingService.php` — Injects `ListingAccessor`, `PromotionPlanAccessor`, `ListingImageAccessor`, `StatEventAccessor`, and `EntityCacheService`; caches listing & promotion plan queries (collections, counts, `byId`, `byCategory`, `byUser`, user active/current plan) with automatic cross-entity invalidation (skipping invalidation on `views_count` clicks); enforces free-plan quota (`canUserCreateListing`), promotion, logical deletion (`status = 'inactiv'`), and logging (`Log::info` / `Log::warning`).
+  - `ListingService.php` — Core listing CRUD, free-plan quota (`canUserCreateListing`), promotion activation, logical deletion (`status = 'inactiv'` / `'deleted'`), image storage, and delegation to `PromotionPlanService` & `ListingAnalyticsService`.
+  - `PromotionPlanService.php` — Dedicated service for `PromotionPlan` CRUD, user active/current plan caching, plan selection, and promotion history.
+  - `ListingAnalyticsService.php` — Dedicated service for bulk `home_impression` recording, listing click tracking, and 7-day analytics series.
   - `CategoryService.php` — Injects `CategoryAccessor` & `EntityCacheService`; caches categories (`all`, `active`, `byId`) with cascaded invalidation to `listings` and logging.
   - `ReviewService.php` — Injects `ReviewAccessor` & `EntityCacheService`; caches paginated visible reviews (per page) and listing reviews, filters `is_hidden = true` from public queries, invalidates `reviews` + `listings` on mutations, and logs review creation/moderation/logical hiding.
   - `UserService.php` — Injects `UserAccessor` & `EntityCacheService`; caches user collections, providers, `byId`, and counts; invalidates `users` + `listings` + `reviews` on admin/API/Breeze mutations; handles password hashing, self-deletion guard, API registration/authentication, and logging.
 - **`app/Http/Controllers/`**
   - `Controller.php` — Base abstract controller.
-  - `AdminController.php` — Admin dashboard stats, user management, listing management, and review moderation (`toggleReviewVisibility`, `destroyReview`).
+  - **`Admin/{Dashboard,User,Listing,Category,Plan}Controller.php`** — Focused admin MVC controllers (dashboard stats, user CRUD & subscriptions, listing CRUD & review moderation, category CRUD, promotion plan CRUD).
   - `ListingController.php` — Web listing index/details (also returns `ListingResource` if `wantsJson()`), `myListings`, `create`/`store`, `edit`/`update`, and free-plan limit enforcement.
   - `ProfileController.php` — Breeze profile edit, update, and account deletion.
   - `ReviewController.php` — Paginated review listing (`index`) and review creation (`create`, `store`).
   - **`Api/AuthController.php`** — JSON REST API controller for Sanctum authentication (`POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET /api/user`).
-  - **`Api/ListingController.php`** — JSON REST API controller for `/api/home`, `/api/categories`, `/api/my-listings`, `/api/listings`, `/api/listings/{id}`, `/api/listings/{id}/own`, `/api/plans`, `/api/listings/{id}/promote`, `/api/listings/{id}/toggle-status`, and `DELETE /api/listings/{id}`.
+  - **`Api/ListingController.php`** — JSON REST API controller for `/api/home`, `/api/categories`, `/api/my-listings`, `/api/listings`, `/api/listings/{id}`, `/api/listings/{id}/own`, `/api/listings/{id}/analytics`, `/api/listings/{id}/promote`, `/api/listings/{id}/toggle-status`, and `DELETE /api/listings/{id}`.
+  - **`Api/PlanController.php`** — JSON REST API controller for `GET /api/plans` and `POST /api/plans/select`.
   - **`Api/ReviewController.php`** — JSON REST API controller for `GET /api/reviews`, `POST /api/listings/{id}/reviews`, `PUT /api/reviews/{id}`, and `DELETE /api/reviews/{id}`.
   - **`Auth/*`** — Standard Laravel Breeze auth controllers: `AuthenticatedSessionController.php`, `ConfirmablePasswordController.php`, `EmailVerificationNotificationController.php`, `EmailVerificationPromptController.php`, `NewPasswordController.php`, `PasswordController.php`, `PasswordResetLinkController.php`, `RegisteredUserController.php`, `VerifyEmailController.php`.
 - **`app/Http/Middleware/`**
@@ -92,6 +95,8 @@
 - **`app/Http/Resources/`**
   - `ListingResource.php` — JSON DTO transformer for `Listing`.
   - `ReviewResource.php` — JSON DTO transformer for `Review` (shared across `Api\ReviewController` and `Api\ListingController`).
+  - `CategoryResource.php` — JSON DTO transformer for `Category`.
+  - `PromotionPlanResource.php` — JSON DTO transformer for `PromotionPlan`.
 - **`app/Models/`**
   - `AppNotification.php`, `Category.php`, `Listing.php`, `Offer.php`, `Payment.php`, `Promotion.php`, `PromotionPlan.php`, `Review.php`, `ServiceRequest.php`, `Skill.php`, `StatEvent.php`, `Tag.php`, `User.php`.
 - **`app/Providers/`**
@@ -119,7 +124,7 @@
 - `database.sqlite` — Local SQLite database file.
 
 ### `resources/`
-- `css/app.css`, `js/app.js`, `js/bootstrap.js`, `js/lib/dom.js`, `js/lib/api.js` — Frontend asset entry points and shared `window.OmulPotrivit` helpers (`escapeHtml`, `getCsrfToken`, `showFeedback`, `apiFetch`).
+- `css/app.css`, `js/app.js`, `js/bootstrap.js`, `js/lib/dom.js`, `js/lib/api.js`, `js/components/notifications-bell.js` — Frontend asset entry points, shared `window.OmulPotrivit` helpers (`escapeHtml`, `getCsrfToken`, `showFeedback`, `apiFetch`), and the `notificationsBell` Alpine module.
 - `views/` — Blade templates (see Section 7 for the full view map).
 
 ### `tests/`
