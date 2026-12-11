@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\ReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,7 +16,7 @@ Route::get('/home', [ListingController::class, 'home']);
 Route::get('/categories', [ListingController::class, 'categories']);
 Route::get('/listings', [ListingController::class, 'index']);
 Route::get('/listings/{id}', [ListingController::class, 'show'])->whereNumber('id');
-Route::get('/plans', [ListingController::class, 'plans']);
+Route::get('/plans', [PlanController::class, 'index']);
 Route::get('/reviews', [ReviewController::class, 'index']);
 
 // Operații protejate pentru utilizatorul autentificat
@@ -29,7 +30,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/listings', [ListingController::class, 'store']);
     Route::put('/listings/{id}', [ListingController::class, 'update'])->whereNumber('id');
     Route::post('/listings/{id}/promote', [ListingController::class, 'promote'])->whereNumber('id');
-    Route::post('/plans/select', [ListingController::class, 'selectPlan']);
+    Route::post('/plans/select', [PlanController::class, 'select']);
     Route::patch('/listings/{id}/toggle-status', [ListingController::class, 'toggleStatus'])->whereNumber('id');
     Route::delete('/listings/{id}', [ListingController::class, 'destroy'])->whereNumber('id');
     Route::delete('/listings/{id}/images/{imageId}', [ListingController::class, 'destroyImage'])->whereNumber(['id', 'imageId']);

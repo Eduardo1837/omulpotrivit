@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CategoryResource;
 use App\Http\Resources\ListingResource;
+use App\Http\Resources\PromotionPlanResource;
 use App\Http\Resources\ReviewResource;
 use App\Services\CategoryService;
 use App\Services\ListingService;
@@ -34,7 +36,7 @@ class ListingController extends Controller
 
         return response()->json([
             'listings' => ListingResource::collection($recentListings)->resolve(),
-            'categories' => $categories,
+            'categories' => CategoryResource::collection($categories)->resolve(),
         ], 200);
     }
 
@@ -44,19 +46,19 @@ class ListingController extends Controller
      */
     public function categories(): JsonResponse
     {
-        return response()->json($this->categoryService->getAllCategories(), 200);
+        return response()->json(
+            CategoryResource::collection($this->categoryService->getAllCategories())->resolve(),
+            200
+        );
     }
 
     /**
      * GET /api/my-listings
      * Returnează anunțurile utilizatorului autentificat și planurile de promovare
      */
-    public function myListings(): JsonResponse
+    public function myListings(Request $request): JsonResponse
     {
-        $userId = auth()->id();
-        if (!$userId) {
-            return response()->json(['message' => 'Neautentificat.'], 401);
-        }
+        $userId = (int) $request->user()->id;
 
         $listings = $this->listingService->getUserListings($userId, activeOnly: false);
 
@@ -64,7 +66,7 @@ class ListingController extends Controller
             'listings' => ListingResource::collection($listings)->resolve(),
             'can_create_more' => $this->listingService->canUserCreateListing($userId),
             'active_plan_id' => $this->listingService->getUserActivePlanId($userId),
-            'promotion_plans' => $this->listingService->getPromotionPlans(),
+            'promotion_plans' => PromotionPlanResource::collection($this->listingService->getPromotionPlans())->resolve(),
             'quotas' => $this->listingService->getUserQuotas($userId),
         ], 200);
     }
@@ -268,48 +270,6 @@ class ListingController extends Controller
         }
 
         return response()->json(['message' => 'Imaginea a fost ștearsă.'], 200);
-    }
-
-    /**
-     * GET /api/plans
-     * Returnează planurile de promovare disponibile în format JSON
-     */
-    public function plans(): JsonResponse
-    {
-        $plans = $this->listingService->getPromotionPlans();
-
-        return response()->json($plans, 200);
-    }
-
-    /**
-     * POST /api/plans/select
-     * Selectează/activează un plan de promovare pentru utilizatorul autentificat
-     */
-    public function selectPlan(Request $request): JsonResponse
-    {
-        $userId = auth()->id();
-        if (!$userId) {
-            return response()->json(['message' => 'Neautentificat.'], 401);
-        }
-
-        $validated = $request->validate([
-            'plan_id' => 'required|integer|exists:promotion_plans,id',
-            'payment_method' => 'nullable|string|in:card,google_play',
-        ]);
-
-        $paymentMethod = $validated['payment_method'] ?? 'card';
-        $plan = $this->listingService->selectUserPlan($userId, (int) $validated['plan_id'], $paymentMethod);
-        if (!$plan) {
-            return response()->json(['message' => 'Planul selectat nu este disponibil.'], 404);
-        }
-
-        $quotas = $this->listingService->getUserQuotas($userId);
-
-        return response()->json([
-            'message' => "Planul „{$plan->name}” a fost activat pentru contul tău.",
-            'plan' => $plan,
-            'quotas' => $quotas,
-        ], 200);
     }
 
     /**
