@@ -22,7 +22,9 @@ class ListingService
         protected ListingImageAccessor $listingImageAccessor,
         protected StatEventAccessor $statEventAccessor,
         protected EntityCacheService $entityCache,
-        protected EntityLogService $entityLog
+        protected EntityLogService $entityLog,
+        protected PromotionPlanService $promotionPlanService,
+        protected ListingAnalyticsService $analyticsService
     ) {
     }
 
@@ -181,13 +183,7 @@ class ListingService
      */
     public function getPromotionPlans(bool $visibleOnly = true): Collection
     {
-        $subKey = $visibleOnly ? 'visible.all' : 'all';
-
-        return $this->entityCache->remember(
-            EntityCacheService::ENTITY_PROMOTION_PLANS,
-            $subKey,
-            fn () => $this->promotionPlanAccessor->getAll(visibleOnly: $visibleOnly)
-        );
+        return $this->promotionPlanService->getPromotionPlans($visibleOnly);
     }
 
     /**
@@ -195,11 +191,7 @@ class ListingService
      */
     public function getUserActivePlanId(int|string $userId): ?int
     {
-        return $this->entityCache->remember(
-            EntityCacheService::ENTITY_PROMOTION_PLANS,
-            "user_active_plan_id.{$userId}",
-            fn () => $this->promotionPlanAccessor->getLatestActivePlanIdForUser($userId)
-        );
+        return $this->promotionPlanService->getUserActivePlanId($userId);
     }
 
     /**
@@ -207,25 +199,7 @@ class ListingService
      */
     public function getUserCurrentPlan(?int $userId): ?PromotionPlan
     {
-        if (!$userId) {
-            return null;
-        }
-
-        return $this->entityCache->remember(
-            EntityCacheService::ENTITY_PROMOTION_PLANS,
-            "user_current_plan.{$userId}",
-            function () use ($userId) {
-                $planId = $this->getUserActivePlanId($userId);
-                if ($planId) {
-                    $plan = $this->getPromotionPlanById($planId);
-                    if ($plan) {
-                        return $plan;
-                    }
-                }
-
-                return $this->promotionPlanAccessor->getFreePlan();
-            }
-        );
+        return $this->promotionPlanService->getUserCurrentPlan($userId);
     }
 
     /**
@@ -233,31 +207,7 @@ class ListingService
      */
     public function selectUserPlan(int $userId, int $planId, string $paymentMethod = 'card'): ?PromotionPlan
     {
-        $plan = $this->promotionPlanAccessor->getById($planId);
-        if (!$plan || $plan->is_hidden || $plan->is_deleted) {
-            return null;
-        }
-
-        $this->promotionPlanAccessor->setUserPlan($userId, $plan, $paymentMethod);
-        $this->invalidatePromotionPlansCache([
-            'action' => 'select_user_plan',
-            'user_id' => $userId,
-            'plan_id' => $plan->id,
-        ]);
-
-        Log::info('User selected promotion plan', [
-            'user_id' => $userId,
-            'plan_id' => $plan->id,
-            'plan_name' => $plan->name,
-            'payment_method' => $paymentMethod,
-        ]);
-
-        $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'user_selected', $plan->id, [
-            'plan_name' => $plan->name,
-            'payment_method' => $paymentMethod,
-        ], $userId);
-
-        return $plan;
+        return $this->promotionPlanService->selectUserPlan($userId, $planId, $paymentMethod);
     }
 
     /**
@@ -755,215 +705,48 @@ class ListingService
         return $deleted;
     }
 
-    /**
-     * Găsește un plan de promovare după ID, din cache.
-     */
     public function getPromotionPlanById(int|string $id): ?PromotionPlan
     {
-        return $this->entityCache->remember(
-            EntityCacheService::ENTITY_PROMOTION_PLANS,
-            "id.{$id}",
-            fn () => $this->promotionPlanAccessor->getById($id)
-        );
+        return $this->promotionPlanService->getPromotionPlanById($id);
     }
 
-    /**
-     * Creează un plan de promovare nou, invalidează cache-ul și înregistrează în log.
-     */
     public function createPromotionPlan(array $data): PromotionPlan
     {
-        $plan = $this->promotionPlanAccessor->create($data);
-        $this->invalidatePromotionPlansCache();
-
-        Log::info('Promotion plan created', [
-            'plan_id' => $plan->id,
-            'name' => $plan->name,
-            'price' => $plan->price,
-        ]);
-        $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'created', $plan->id, [
-            'name' => $plan->name,
-            'price' => $plan->price,
-            'durationDays' => $plan->durationDays,
-            'maxItems' => $plan->maxItems,
-        ]);
-
-        return $plan;
+        return $this->promotionPlanService->createPromotionPlan($data);
     }
 
-    /**
-     * Actualizează un plan de promovare existent, invalidează cache-ul și înregistrează în log.
-     */
     public function updatePromotionPlan(int|string $id, array $data): bool
     {
-        $updated = $this->promotionPlanAccessor->update($id, $data);
-
-        if ($updated) {
-            $this->invalidatePromotionPlansCache();
-
-            Log::info('Promotion plan updated', [
-                'plan_id' => $id,
-                'updated_fields' => array_keys($data),
-            ]);
-            $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'updated', $id, [
-                'updated_fields' => array_keys($data),
-            ]);
-        }
-
-        return $updated;
+        return $this->promotionPlanService->updatePromotionPlan($id, $data);
     }
 
-    /**
-     * Comută vizibilitatea (ascuns/vizibil) unui plan de promovare.
-     */
     public function togglePromotionPlanVisibility(int|string $id): ?PromotionPlan
     {
-        $plan = $this->promotionPlanAccessor->toggleHidden($id);
-
-        if ($plan) {
-            $this->invalidatePromotionPlansCache();
-
-            Log::info('Promotion plan visibility toggled', [
-                'plan_id' => $id,
-                'is_hidden' => $plan->is_hidden,
-            ]);
-            $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'visibility_toggled', $id, [
-                'is_hidden' => (bool) $plan->is_hidden,
-            ]);
-        }
-
-        return $plan;
+        return $this->promotionPlanService->togglePromotionPlanVisibility($id);
     }
 
-    /**
-     * Șterge logic un plan de promovare (is_deleted = true), păstrând istoricul promovărilor.
-     */
     public function deletePromotionPlan(int|string $id): bool
     {
-        $deleted = $this->promotionPlanAccessor->delete($id);
-
-        if ($deleted) {
-            $this->invalidatePromotionPlansCache();
-
-            Log::info('Promotion plan soft deleted', [
-                'plan_id' => $id,
-            ]);
-            $this->entityLog->info(EntityLogService::ENTITY_PROMOTION_PLAN, 'soft_deleted', $id);
-        }
-
-        return $deleted;
+        return $this->promotionPlanService->deletePromotionPlan($id);
     }
 
-    /**
-     * Invalidează cache-ul planurilor de promovare și entitățile dependente.
-     */
     public function invalidatePromotionPlansCache(array $context = []): void
     {
-        $this->entityCache->invalidate(EntityCacheService::ENTITY_PROMOTION_PLANS, $context);
+        $this->promotionPlanService->invalidatePromotionPlansCache($context);
     }
 
-    /**
-     * Înregistrează afișările pe pagina principală (home_impression) și poziția (1..N),
-     * ignorând propriile anunțuri ale vizitatorului autentificat.
-     */
     public function recordHomeImpressions(Collection $listings, ?int $viewerId = null): void
     {
-        $now = now();
-        $rows = [];
-
-        foreach ($listings->values() as $index => $listing) {
-            if ($viewerId !== null && (int) $listing->provider_id === $viewerId) {
-                continue;
-            }
-
-            $rows[] = [
-                'viewer_id' => $viewerId,
-                'listing_id' => $listing->id,
-                'eventType' => 'home_impression',
-                'resultPosition' => $index + 1,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ];
-        }
-
-        $this->statEventAccessor->createMany($rows);
+        $this->analyticsService->recordHomeImpressions($listings, $viewerId);
     }
 
-    /**
-     * Înregistrează un click pe pagina de detalii a anunțului și incrementează views_count,
-     * ignorând click-urile proprietarului.
-     */
     public function recordListingClick(Listing $listing, ?int $viewerId = null): void
     {
-        if ($viewerId !== null && (int) $listing->provider_id === $viewerId) {
-            return;
-        }
-
-        $this->listingAccessor->incrementViews($listing->id);
-        $listing->views_count = ((int) $listing->views_count) + 1;
-
-        $this->statEventAccessor->create([
-            'viewer_id' => $viewerId,
-            'listing_id' => $listing->id,
-            'eventType' => 'click',
-        ]);
+        $this->analyticsService->recordListingClick($listing, $viewerId);
     }
 
-    /**
-     * Returnează datele de analytics (KPI + serie zilnică pe ultimele 7 zile) pentru un anunț promovat.
-     */
     public function getListingAnalytics(int|string $listingId, int $days = 7): array
     {
-        $listing = $this->listingAccessor->getById($listingId);
-        $since = now()->subDays($days - 1)->startOfDay();
-
-        $totalImpressions = $this->statEventAccessor->countByListingAndType($listingId, 'home_impression');
-        $totalClicks = $this->statEventAccessor->countByListingAndType($listingId, 'click');
-        $effectiveClicks = max($totalClicks, (int) ($listing?->views_count ?? 0));
-        $avgPosition = $this->statEventAccessor->getAveragePosition($listingId, 'home_impression');
-
-        $ctr = $totalImpressions > 0
-            ? round(($totalClicks / $totalImpressions) * 100, 1)
-            : 0.0;
-
-        $events = $this->statEventAccessor->getEventsForListingSince($listingId, $since);
-
-        $dailySeries = [];
-        for ($i = $days - 1; $i >= 0; $i--) {
-            $day = now()->subDays($i);
-            $dateKey = $day->format('Y-m-d');
-            $dailySeries[$dateKey] = [
-                'date' => $dateKey,
-                'label' => $day->format('d M'),
-                'home_impressions' => 0,
-                'clicks' => 0,
-            ];
-        }
-
-        foreach ($events as $event) {
-            $dateKey = $event->created_at?->format('Y-m-d');
-            if (!$dateKey || !isset($dailySeries[$dateKey])) {
-                continue;
-            }
-            if ($event->eventType === 'home_impression') {
-                $dailySeries[$dateKey]['home_impressions']++;
-            } elseif ($event->eventType === 'click') {
-                $dailySeries[$dateKey]['clicks']++;
-            }
-        }
-
-        $ownerPlan = $listing ? $this->getUserCurrentPlan((int) $listing->provider_id) : null;
-
-        return [
-            'listing_id' => (int) $listingId,
-            'is_featured' => (bool) ($listing?->is_featured ?? false),
-            'plan_name' => $ownerPlan?->name ?? 'Gratuit',
-            'plan_price' => (float) ($ownerPlan?->price ?? 0),
-            'total_home_impressions' => $totalImpressions,
-            'total_clicks' => $effectiveClicks,
-            'recorded_clicks' => $totalClicks,
-            'ctr_percent' => $ctr,
-            'avg_home_position' => $avgPosition,
-            'daily_series' => array_values($dailySeries),
-        ];
+        return $this->analyticsService->getListingAnalytics($listingId, $days);
     }
 }
