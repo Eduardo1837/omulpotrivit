@@ -616,6 +616,7 @@ class ListingSeeder extends Seeder
         ];
 
         $featuredIndex = 0;
+        $statEventRows = [];
 
         foreach ($listingsData as $item) {
             $provider = $users->get($item['email']);
@@ -625,59 +626,109 @@ class ListingSeeder extends Seeder
                 continue;
             }
 
-            $listing = Listing::create([
-                'provider_id' => $provider->id,
-                'category_id' => $category->id,
-                'title' => $item['title'],
-                'description' => $item['description'],
-                'price' => $item['price'],
-                'priceType' => $item['priceType'],
-                'city' => $item['city'],
-                'status' => $item['status'],
-                'views_count' => $item['views_count'],
-                'is_featured' => $item['is_featured'],
-            ]);
+            $sampleImpressions = [];
+            $sampleClicks = [];
+            $viewsCount = $item['views_count'];
+
+            if ($item['is_featured']) {
+                $profileIdx = $featuredIndex % count($impressionProfiles);
+                $sampleImpressions = $impressionProfiles[$profileIdx];
+                $sampleClicks = $clickProfiles[$profileIdx];
+                $viewsCount = array_sum($sampleClicks);
+            }
+
+            $listing = Listing::updateOrCreate(
+                [
+                    'provider_id' => $provider->id,
+                    'title' => $item['title'],
+                ],
+                [
+                    'category_id' => $category->id,
+                    'description' => $item['description'],
+                    'price' => $item['price'],
+                    'priceType' => $item['priceType'],
+                    'city' => $item['city'],
+                    'status' => $item['status'],
+                    'views_count' => $viewsCount,
+                    'is_featured' => $item['is_featured'],
+                ]
+            );
 
             if ($item['is_featured']) {
                 $plan = ($item['plan'] ?? 'pro') === 'business' ? $businessPlan : $proPlan;
                 if ($plan) {
                     $duration = max(1, (int) $plan->durationDays);
-                    Promotion::create([
-                        'plan_id' => $plan->id,
-                        'user_id' => $provider->id,
-                        'listing_id' => $listing->id,
-                        'startsAt' => now()->subDays(min(6, $duration - 1)),
-                        'endsAt' => now()->addDays(max(1, $duration - 6)),
-                        'status' => 'ACTIVE',
-                    ]);
+                    Promotion::updateOrCreate(
+                        [
+                            'listing_id' => $listing->id,
+                            'status' => 'ACTIVE',
+                        ],
+                        [
+                            'plan_id' => $plan->id,
+                            'user_id' => $provider->id,
+                            'startsAt' => now()->subDays(min(6, $duration - 1)),
+                            'endsAt' => now()->addDays(max(1, $duration - 6)),
+                        ]
+                    );
                 }
 
-                $profileIdx = $featuredIndex % count($impressionProfiles);
-                $sampleImpressions = $impressionProfiles[$profileIdx];
-                $sampleClicks = $clickProfiles[$profileIdx];
-                $position = $item['position'] ?? ($featuredIndex + 1);
+                if (! StatEvent::where('listing_id', $listing->id)->exists()) {
+                    $position = $item['position'] ?? ($featuredIndex + 1);
 
-                foreach ($sampleImpressions as $offset => $impCount) {
-                    $day = now()->subDays(6 - $offset);
-                    for ($i = 0; $i < $impCount; $i++) {
-                        $ev = StatEvent::create([
-                            'listing_id' => $listing->id,
-                            'eventType' => 'home_impression',
-                            'resultPosition' => $position,
-                        ]);
-                        $ev->forceFill(['created_at' => $day, 'updated_at' => $day])->saveQuietly();
-                    }
-                    for ($c = 0; $c < $sampleClicks[$offset]; $c++) {
-                        $ev = StatEvent::create([
-                            'listing_id' => $listing->id,
-                            'eventType' => 'click',
-                        ]);
-                        $ev->forceFill(['created_at' => $day, 'updated_at' => $day])->saveQuietly();
+                    foreach ($sampleImpressions as $offset => $impCount) {
+                        $day = now()->subDays(6 - $offset);
+                        for ($i = 0; $i < $impCount; $i++) {
+                            $statEventRows[] = [
+                                'listing_id' => $listing->id,
+                                'eventType' => 'home_impression',
+                                'resultPosition' => $position,
+                                'created_at' => $day,
+                                'updated_at' => $day,
+                            ];
+                        }
+                        for ($c = 0; $c < $sampleClicks[$offset]; $c++) {
+                            $statEventRows[] = [
+                                'listing_id' => $listing->id,
+                                'eventType' => 'click',
+                                'resultPosition' => null,
+                                'created_at' => $day,
+                                'updated_at' => $day,
+                            ];
+                        }
                     }
                 }
 
-                $listing->update(['views_count' => array_sum($sampleClicks)]);
                 $featuredIndex++;
+            }
+        }
+
+        if (! empty($statEventRows)) {
+            foreach (array_chunk($statEventRows, 250) as $chunk) {
+                StatEvent::insert($chunk);
+            }
+        }
+
+        // Seed user-level active Pro plans for multi-listing Pro users without featured listings
+        if ($proPlan) {
+            $proDuration = max(1, (int) $proPlan->durationDays);
+            foreach (['raluca.diaconu@example.com', 'bogdan.enache@example.com'] as $proEmail) {
+                $proUser = $users->get($proEmail);
+                if (! $proUser) {
+                    continue;
+                }
+
+                Promotion::updateOrCreate(
+                    [
+                        'user_id' => $proUser->id,
+                        'listing_id' => null,
+                        'status' => 'ACTIVE',
+                    ],
+                    [
+                        'plan_id' => $proPlan->id,
+                        'startsAt' => now()->subDays(2),
+                        'endsAt' => now()->addDays(max(1, $proDuration - 2)),
+                    ]
+                );
             }
         }
     }
