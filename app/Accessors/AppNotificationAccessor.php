@@ -16,12 +16,13 @@ class AppNotificationAccessor
     }
 
     /**
-     * Returnează notificările unui utilizator, ordonate descrescător după data creării.
+     * Returnează ultimele notificări ale unui utilizator, ordonate descrescător după data creării.
      */
-    public function getByUserId(int|string $userId): Collection
+    public function getByUserId(int|string $userId, int $limit = 50): Collection
     {
         return AppNotification::where('user_id', $userId)
             ->orderByDesc('created_at')
+            ->limit($limit)
             ->get();
     }
 

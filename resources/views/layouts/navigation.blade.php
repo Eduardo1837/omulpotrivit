@@ -41,7 +41,7 @@
 
             <!-- Notifications Bell & Settings Dropdown -->
             <div class="hidden sm:flex sm:items-center sm:ms-6 gap-3">
-                <div x-data="notificationsBell()" x-init="init()" @click.outside="openBell = false" class="relative">
+                <div x-data="notificationsBell({{ Auth::id() ?? 'null' }})" x-init="init()" @click.outside="openBell = false" class="relative">
                     <button type="button"
                             @click="toggleBell()"
                             aria-label="Notificări"
@@ -236,128 +236,6 @@
         </div>
     </div>
 </nav>
-
-<script>
-    function notificationsBell() {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const authUserId = {{ Auth::id() ?? 'null' }};
-
-        return {
-            openBell: false,
-            loading: false,
-            hasLoaded: false,
-            notifications: [],
-            unreadCount: 0,
-            echoBound: false,
-
-            init() {
-                this.fetchNotifications();
-                window.addEventListener('notifications-updated', () => this.fetchNotifications());
-
-                if (authUserId && window.Echo && !this.echoBound) {
-                    this.echoBound = true;
-                    window.Echo.private(`App.Models.User.${authUserId}`)
-                        .listen('.notification.created', (payload) => {
-                            if (payload?.notification) {
-                                const exists = this.notifications.some(n => n.id === payload.notification.id);
-                                if (!exists) {
-                                    this.notifications.unshift(payload.notification);
-                                    if (!payload.notification.isRead) {
-                                        this.unreadCount += 1;
-                                    }
-                                }
-                            } else {
-                                this.fetchNotifications();
-                            }
-                        });
-                }
-            },
-
-            async toggleBell() {
-                this.openBell = !this.openBell;
-                if (!this.openBell) return;
-
-                await this.fetchNotifications();
-                if (this.unreadCount > 0) {
-                    await this.markAllRead();
-                }
-            },
-
-            async fetchNotifications() {
-                if (!this.hasLoaded) {
-                    this.loading = true;
-                }
-                try {
-                    const response = await fetch('/api/notifications', {
-                        headers: {
-                            'Accept': 'application/json',
-                            'Cache-Control': 'no-cache',
-                        },
-                        cache: 'no-store',
-                        credentials: 'same-origin',
-                    });
-                    if (!response.ok) return;
-                    const data = await response.json();
-                    this.notifications = data.notifications || [];
-                    this.unreadCount = Number(data.unread_count || 0);
-                    this.hasLoaded = true;
-                } catch (e) {
-                    // ignore transient network errors in header poll
-                } finally {
-                    this.loading = false;
-                }
-            },
-
-            async markRead(id) {
-                const response = await fetch(`/api/notifications/${id}/read`, {
-                    method: 'PATCH',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                    },
-                    credentials: 'same-origin',
-                });
-                if (response.ok) {
-                    await this.fetchNotifications();
-                }
-            },
-
-            async markAllRead() {
-                const response = await fetch('/api/notifications/read-all', {
-                    method: 'PATCH',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                    },
-                    credentials: 'same-origin',
-                });
-                if (response.ok) {
-                    await this.fetchNotifications();
-                }
-            },
-
-            async deleteAllNotifications() {
-                const response = await fetch('/api/notifications', {
-                    method: 'DELETE',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                    },
-                    credentials: 'same-origin',
-                });
-                if (response.ok) {
-                    this.notifications = [];
-                    this.unreadCount = 0;
-                }
-            },
-
-            formatDate(value) {
-                if (!value) return '';
-                return new Date(value).toLocaleString('ro-RO', { dateStyle: 'short', timeStyle: 'short' });
-            },
-        };
-    }
-</script>
 
 @if(Auth::user()?->role === 'admin' && !request()->routeIs('admin.*'))
     <div class="bg-indigo-50 border-b border-indigo-200 text-indigo-800 text-xs sm:text-sm">
