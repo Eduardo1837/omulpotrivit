@@ -39,7 +39,7 @@
 | Modify user profile editing or deletion | `app/Http/Controllers/ProfileController.php`, `app/Http/Requests/ProfileUpdateRequest.php` | `edit()`, `update()`, `destroy()` |
 | Inspect Eloquent models & relationships | `app/Models/*` | 13 models (`User`, `Listing`, `Category`, `Review`, etc.) |
 | Inspect table columns, foreign keys & constraints | `database/migrations/*` | 19 migration files |
-| Inspect or update seed users, categories, listings, tags | `database/seeders/DatabaseSeeder.php` | Seeds 3 users, 4 categories, 8 listings, 3 tags |
+| Inspect or update seed users, categories, listings, reviews, tags | `database/seeders/DatabaseSeeder.php` | Modular seeders (`UserSeeder`, `CategorySeeder`, `ListingSeeder`, `ReviewSeeder`): 15 users, 12 categories (4 subcategories), 40 listings, 20 reviews, 10 tags |
 | Inspect ORM / Model generation notes | `PASI_GENERARE_MODELE_ORM.md` | Explains Active Record / Eloquent setup & `Accessors` |
 | Update navigation bar or admin sub-nav | `resources/views/layouts/navigation.blade.php`, `resources/views/components/admin-nav.blade.php` | Top nav & Admin panel tabs/breadcrumbs |
 
@@ -113,7 +113,7 @@
 
 ### `database/`
 - `migrations/` — 19 migrations (3 Laravel base tables, 12 domain/feature tables, 2 schema modification migrations, `personal_access_tokens`).
-- `seeders/DatabaseSeeder.php` — Seeds initial users, categories, listings, and tags.
+- `seeders/` — `DatabaseSeeder.php` orchestrating `UserSeeder.php`, `CategorySeeder.php`, `ListingSeeder.php`, and `ReviewSeeder.php`.
 - `factories/UserFactory.php` — Standard user factory.
 - `database.sqlite` — Local SQLite database file.
 
@@ -368,12 +368,15 @@ Transforms a `Listing` model into a localized Romanian JSON payload:
 ## 8. Seeded Test Accounts & Development Commands
 
 ### Seeded Data (`database/seeders/DatabaseSeeder.php`)
-All seeded users share the password **`parola123`**:
-- **Admin:** `eduard@master.usv` (`Eduard-Valentin Aparaschivei`, `role: 'admin'`, Suceava, 2 IT listings)
-- **User 1:** `andrei@example.com` (`Andrei Popescu`, `role: 'user'`, Suceava, 3 Gaming listings)
-- **User 2:** `maria@example.com` (`Maria Ionescu`, `role: 'user'`, Botoșani, 3 Gastronomy/Cleaning listings — 1 with `is_featured: true`)
-- **Categories (4):** `IT & Programare`, `Gaming & Game Dev`, `Gastronomie`, `Curățenie & Casă`
-- **Tags (3):** `Programare` (`programare`), `Gaming` (`gaming`), `Remote` (`remote`)
+Orchestrates modular seeders (`UserSeeder`, `CategorySeeder`, `ListingSeeder`, `ReviewSeeder`). All seeded users share the password **`parola123`**:
+- **Users (15):**
+  - **Admin:** `eduard@master.usv` (`Eduard-Valentin Aparaschivei`, `role: 'admin'`, Suceava, 2 IT listings)
+  - **Core test users:** `andrei@example.com` (`Andrei Popescu`, Suceava, Pro plan), `maria@example.com` (`Maria Ionescu`, Botoșani, Business plan)
+  - **12 additional Romanian users** across Iași, Cluj-Napoca, București, Brașov, Timișoara, Suceava, Sibiu, Oradea, Constanța, and Botoșani (including free-plan 1-listing users and 0-listing client accounts for quota & review testing)
+- **Categories (12):** 8 top-level (`IT & Programare`, `Gaming & Game Dev`, `Gastronomie`, `Curățenie & Casă`, `Design & Foto-Video`, `Educație & Meditații`, `Auto & Transport`, `Sănătate & Fitness`) + 4 subcategories (`Dezvoltare Web & Mobile`, `Meditații IT & Rețelistică`, `Instalații & Reparații`, `Fotografie & Editare Video`)
+- **Listings (40):** 36 active (8 promoted with active `Pro 7 Days` / `Business 30 Days` `Promotion` records and 7-day `StatEvent` analytics) + 4 logically deleted (`status: 'inactiv'`)
+- **Reviews (20):** 18 visible + 2 hidden (`is_hidden: true`) for admin moderation testing
+- **Tags (10):** `Programare`, `Gaming`, `Remote`, `La Domiciliu`, `Meditații`, `Design`, `Foto-Video`, `Reparații`, `Transport`, `Fitness`
 - **Promotion Plans (3):** `Free` (`0.00 RON`, `0` days, `1` item), `Pro 7 Days` (`29.00 RON`, `7` days, `5` items), `Business 30 Days` (`79.00 RON`, `30` days, unlimited)
 
 ### Common Commands
