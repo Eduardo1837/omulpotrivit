@@ -39,6 +39,9 @@
                 <div class="w-full md:w-64">
                     <select id="category-filter" class="w-full border-gray-300 rounded-lg shadow-sm text-sm focus:border-indigo-500 focus:ring-indigo-500">
                         <option value="">Toate categoriile</option>
+                        @foreach($categories ?? [] as $cat)
+                            <option value="{{ $cat->id }}" @selected(request('category_id') == $cat->id)>{{ $cat->name }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
@@ -72,7 +75,7 @@
             const searchInput = document.getElementById('search-filter');
             const categorySelect = document.getElementById('category-filter');
             const isAuthenticated = {{ auth()->check() ? 'true' : 'false' }};
-            let allListings = [];
+            const allListings = @json($listingsJson ?? []);
 
             const { escapeHtml } = window.OmulPotrivit;
 
@@ -144,36 +147,11 @@
                 `).join('');
             };
 
-            try {
-                const [listingsRes, categoriesRes] = await Promise.all([
-                    fetch('/api/listings', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' }),
-                    fetch('/api/categories', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' }),
-                ]);
+            searchInput?.addEventListener('input', renderListings);
+            categorySelect?.addEventListener('change', renderListings);
 
-                if (categoriesRes.ok && categorySelect) {
-                    const categories = await categoriesRes.json();
-                    const params = new URLSearchParams(window.location.search);
-                    const initialCat = params.get('category_id') || '';
-                    categories.forEach((cat) => {
-                        const opt = document.createElement('option');
-                        opt.value = cat.id;
-                        opt.textContent = cat.name;
-                        if (String(cat.id) === String(initialCat)) {
-                            opt.selected = true;
-                        }
-                        categorySelect.appendChild(opt);
-                    });
-                }
-
-                if (listingsRes.ok) {
-                    allListings = await listingsRes.json();
-                    renderListings();
-                }
-
-                searchInput?.addEventListener('input', renderListings);
-                categorySelect?.addEventListener('change', renderListings);
-            } catch (e) {
-                // Păstrează conținutul redat inițial pe server dacă API-ul nu răspunde
+            if (categorySelect && categorySelect.value) {
+                renderListings();
             }
         });
     </script>

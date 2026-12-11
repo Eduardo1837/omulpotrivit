@@ -378,7 +378,7 @@ class AdminController extends Controller
 
         if (!$this->listingService->deletePromotionPlan($id)) {
             return redirect()->route('admin.plans.index')
-                ->with('error', 'Planul nu poate fi șters deoarece are promovări asociate. Îl poți ascunde în schimb.');
+                ->with('error', 'Planul de promovare nu a putut fi șters.');
         }
 
         return redirect()->route('admin.plans.index')->with('success', 'Planul de promovare a fost șters cu succes.');

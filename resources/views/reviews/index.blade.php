@@ -65,46 +65,4 @@
             </div>
         </div>
     </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', async () => {
-            const tbody = document.getElementById('reviews-table-body');
-            if (!tbody) return;
-
-            const { escapeHtml } = window.OmulPotrivit;
-
-            try {
-                const currentPage = new URLSearchParams(window.location.search).get('page');
-                const apiUrl = currentPage ? `/api/reviews?page=${encodeURIComponent(currentPage)}` : '/api/reviews';
-                const response = await fetch(apiUrl, {
-                    headers: { 'Accept': 'application/json' },
-                    credentials: 'same-origin',
-                });
-                if (!response.ok) return;
-
-                const data = await response.json();
-                const reviews = Array.isArray(data.reviews) ? data.reviews : [];
-                if (reviews.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-8 text-center text-gray-500">Nu există recenzii încă.</td></tr>';
-                    return;
-                }
-
-                tbody.innerHTML = reviews.map((r) => `
-                    <tr class="hover:bg-gray-50 transition">
-                        <td class="px-6 py-4 font-semibold text-gray-900">
-                            <a href="/listings/${encodeURIComponent(r.listing_id)}" class="hover:text-indigo-600 transition">
-                                ${escapeHtml(r.listing_title)}
-                            </a>
-                        </td>
-                        <td class="px-6 py-4 text-gray-700">${escapeHtml(r.author_name)}</td>
-                        <td class="px-6 py-4 font-bold text-amber-600">${Number(r.rating)} / 5 ★</td>
-                        <td class="px-6 py-4 text-gray-600">${escapeHtml(r.comment)}</td>
-                        <td class="px-6 py-4 text-gray-400 text-xs">${escapeHtml(r.created_at_human || '')}</td>
-                    </tr>
-                `).join('');
-            } catch (e) {
-                // Păstrează conținutul inițial redat de server
-            }
-        });
-    </script>
 </x-app-layout>

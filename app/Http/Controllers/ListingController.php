@@ -36,6 +36,7 @@ class ListingController extends Controller
     public function home()
     {
         $rawListings = $this->listingService->getHomeListings(6);
+        $this->listingService->recordHomeImpressions($rawListings, auth()->id());
         $recentListings = $rawListings->map(fn ($listing) => new ListingViewModel($listing));
         $categories = $this->categoryService->getAllCategoriesWithActiveListings();
 
@@ -52,7 +53,14 @@ class ListingController extends Controller
         }
 
         $viewModels = $listings->map(fn ($l) => new ListingViewModel($l));
-        return view('listings.index', ['listings' => $viewModels]);
+        $categories = $this->categoryService->getAllCategories();
+        $listingsJson = ListingResource::collection($listings)->resolve();
+
+        return view('listings.index', [
+            'listings' => $viewModels,
+            'categories' => $categories,
+            'listingsJson' => $listingsJson,
+        ]);
     }
 
     public function details(int|string $id)
