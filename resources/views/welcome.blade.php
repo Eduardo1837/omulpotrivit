@@ -93,29 +93,7 @@
 
             <div id="home-listings-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 @forelse($recentListings as $listing)
-                    <div class="border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition flex flex-col">
-                        <div class="h-48 bg-gray-200 flex items-center justify-center text-gray-400 overflow-hidden">
-                            @if(!empty($listing->imageUrl))
-                                <img src="{{ $listing->imageUrl }}" alt="{{ $listing->title }}" class="w-full h-full object-cover">
-                            @else
-                                <!-- Placeholder Image -->
-                                <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                            @endif
-                        </div>
-                        <div class="p-5 flex-1 flex flex-col">
-                            <div class="flex justify-between items-start mb-2 gap-2">
-                                <h3 class="text-lg font-bold text-gray-900">{{ $listing->title ?? 'Listing #'.$listing->id }}</h3>
-                                <div class="flex items-center gap-1 shrink-0">
-                                    @if($listing->isFeatured)
-                                        <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2 py-1 rounded">★ Promovat</span>
-                                    @endif
-                                    <span class="bg-green-100 text-green-800 text-xs font-bold px-2 py-1 rounded">{{ $listing->priceFormatted ?? '$0' }}</span>
-                                </div>
-                            </div>
-                            <p class="text-gray-600 text-sm mb-4 flex-1">{{ Str::limit($listing->description ?? 'No description provided.', 80) }}</p>
-                            <a href="{{ route('listings.details', $listing->id) }}" class="text-blue-600 hover:text-blue-800 text-sm font-semibold uppercase tracking-wider">View Details</a>
-                        </div>
-                    </div>
+                    <x-listing-card :listing="$listing" />
                 @empty
                     <p class="text-gray-500 col-span-3">No listings available yet.</p>
                 @endforelse

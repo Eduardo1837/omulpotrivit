@@ -23,17 +23,8 @@
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
             <!-- Flash Messages -->
-            @if(session('success'))
-                <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl shadow-sm text-sm">
-                    {{ session('success') }}
-                </div>
-            @endif
-
-            @if(session('error'))
-                <div class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl shadow-sm text-sm">
-                    {{ session('error') }}
-                </div>
-            @endif
+            <x-alert type="success" :message="session('success')" />
+            <x-alert type="error" :message="session('error')" />
 
             <!-- Dynamic API Feedback Banner -->
             <div id="api-feedback" class="hidden px-4 py-3 rounded-xl shadow-sm text-sm border"></div>
@@ -300,37 +291,7 @@
     </div>
 
     <!-- Jira-style Permanent Delete Confirmation Modal -->
-    <div id="deleteListingModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-gray-200">
-            <h3 class="text-lg font-bold text-gray-900 mb-2">Confirm Permanent Deletion</h3>
-            <p class="text-sm text-gray-600 mb-4">
-                You are about to permanently delete <span id="deleteListingTitle" class="font-semibold text-gray-900"></span>.
-                This action cannot be undone. Type <code class="px-1.5 py-0.5 bg-gray-100 text-rose-600 rounded font-bold">delete</code> to confirm.
-            </p>
-            <form id="deleteListingForm" onsubmit="submitDeleteListing(event)">
-                <input type="text"
-                       id="confirmDeleteInput"
-                       name="confirm_delete"
-                       autocomplete="off"
-                       placeholder="Type delete"
-                       oninput="document.getElementById('confirmDeleteSubmit').disabled = this.value.trim() !== 'delete';"
-                       class="w-full border-gray-300 rounded-lg shadow-sm focus:border-rose-500 focus:ring-rose-500 text-sm mb-4">
-                <div class="flex justify-end gap-2">
-                    <button type="button"
-                            onclick="closeDeleteModal()"
-                            class="px-4 py-2 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition">
-                        Cancel
-                    </button>
-                    <button type="submit"
-                            id="confirmDeleteSubmit"
-                            disabled
-                            class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition">
-                        Delete
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <x-confirm-delete-modal mode="api" />
 
     <script>
         let selectedPlanId = @json($activePlanId ?? null);
