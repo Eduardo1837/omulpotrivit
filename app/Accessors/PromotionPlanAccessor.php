@@ -73,16 +73,6 @@ class PromotionPlanAccessor
     }
 
     /**
-     * Verifică dacă planul are promovări asociate.
-     */
-    public function hasPromotions(int|string $id): bool
-    {
-        $plan = PromotionPlan::where('is_deleted', false)->find($id);
-
-        return $plan ? $plan->promotions()->exists() : false;
-    }
-
-    /**
      * Înregistrează o promovare activă pentru utilizator și anunț, închizând promovările anterioare
      * și salvând tranzacția în payments pentru planurile plătite.
      */

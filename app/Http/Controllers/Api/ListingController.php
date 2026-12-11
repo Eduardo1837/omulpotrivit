@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ListingResource;
+use App\Http\Resources\ReviewResource;
 use App\Services\CategoryService;
 use App\Services\ListingService;
 use App\Services\ReviewService;
@@ -95,15 +96,7 @@ class ListingController extends Controller
         $this->listingService->recordListingClick($listing, $currentUserId);
 
         $payload = (new ListingResource($listing))->resolve();
-        $payload['reviews'] = $reviews->map(fn ($r) => [
-            'id' => $r->id,
-            'listing_id' => $r->listing_id,
-            'author_id' => $r->author_id,
-            'author_name' => $r->author->name ?? 'Utilizator',
-            'rating' => (int) $r->rating,
-            'comment' => $r->comment,
-            'created_at_human' => $r->created_at?->diffForHumans(),
-        ])->values();
+        $payload['reviews'] = ReviewResource::collection($reviews)->resolve();
         $payload['user_has_review'] = $currentUserId !== null && $reviews->contains('author_id', $currentUserId);
 
         return response()->json($payload, 200);

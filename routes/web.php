@@ -44,13 +44,13 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/my-plan', [ListingController::class, 'plans'])->name('plans.index');
     Route::get('/my-listings/preview/{id}', [ListingController::class, 'previewMockupDetails'])->whereNumber('id')->name('listings.preview.details');
     Route::get('/my-listings/preview/{id}/edit', [ListingController::class, 'previewMockupEdit'])->whereNumber('id')->name('listings.preview.edit');
-    Route::get('/listings/{id}/edit', [ListingController::class, 'edit'])->name('listings.edit');
-    Route::post('/listings/{id}/edit', [ListingController::class, 'update'])->name('listings.update');
+    Route::get('/listings/{id}/edit', [ListingController::class, 'edit'])->whereNumber('id')->name('listings.edit');
+    Route::post('/listings/{id}/edit', [ListingController::class, 'update'])->whereNumber('id')->name('listings.update');
 
     Route::get('/reviews/create', [ReviewController::class, 'create'])->name('reviews.create');
     Route::post('/reviews', [ReviewController::class, 'store'])->name('reviews.store');
-    Route::put('/reviews/{id}', [ReviewController::class, 'update'])->name('reviews.update');
-    Route::delete('/reviews/{id}', [ReviewController::class, 'destroy'])->name('reviews.destroy');
+    Route::put('/reviews/{id}', [ReviewController::class, 'update'])->whereNumber('id')->name('reviews.update');
+    Route::delete('/reviews/{id}', [ReviewController::class, 'destroy'])->whereNumber('id')->name('reviews.destroy');
 
     // ----------------------------------------------------
     // Admin Routes
@@ -63,39 +63,39 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/users', [AdminController::class, 'index'])->name('users.index');
         Route::get('/users/create', [AdminController::class, 'createUser'])->name('users.create');
         Route::post('/users', [AdminController::class, 'storeUser'])->name('users.store');
-        Route::get('/users/{id}/edit', [AdminController::class, 'edit'])->name('users.edit');
-        Route::get('/users/{id}/subscriptions', [AdminController::class, 'userSubscriptions'])->name('users.subscriptions');
-        Route::put('/users/{id}', [AdminController::class, 'updateUser'])->name('users.update');
-        Route::delete('/users/{id}', [AdminController::class, 'destroyUser'])->name('users.destroy');
-        
+        Route::get('/users/{id}/edit', [AdminController::class, 'edit'])->whereNumber('id')->name('users.edit');
+        Route::get('/users/{id}/subscriptions', [AdminController::class, 'userSubscriptions'])->whereNumber('id')->name('users.subscriptions');
+        Route::put('/users/{id}', [AdminController::class, 'updateUser'])->whereNumber('id')->name('users.update');
+        Route::delete('/users/{id}', [AdminController::class, 'destroyUser'])->whereNumber('id')->name('users.destroy');
+
         // Manage Listings
         Route::get('/listings', [AdminController::class, 'listingsIndex'])->name('listings.index');
-        Route::get('/listings/{id}/edit', [AdminController::class, 'editListing'])->name('listings.edit');
-        Route::put('/listings/{id}', [AdminController::class, 'updateListing'])->name('listings.update');
-        Route::patch('/listings/{id}/toggle-status', [AdminController::class, 'toggleListingStatus'])->name('listings.toggle-status');
-        Route::delete('/listings/{id}', [AdminController::class, 'destroyListing'])->name('listings.destroy');
+        Route::get('/listings/{id}/edit', [AdminController::class, 'editListing'])->whereNumber('id')->name('listings.edit');
+        Route::put('/listings/{id}', [AdminController::class, 'updateListing'])->whereNumber('id')->name('listings.update');
+        Route::patch('/listings/{id}/toggle-status', [AdminController::class, 'toggleListingStatus'])->whereNumber('id')->name('listings.toggle-status');
+        Route::delete('/listings/{id}', [AdminController::class, 'destroyListing'])->whereNumber('id')->name('listings.destroy');
 
         // Manage Categories
         Route::get('/categories', [AdminController::class, 'categoriesIndex'])->name('categories.index');
         Route::get('/categories/create', [AdminController::class, 'createCategory'])->name('categories.create');
         Route::post('/categories', [AdminController::class, 'storeCategory'])->name('categories.store');
-        Route::get('/categories/{id}/edit', [AdminController::class, 'editCategory'])->name('categories.edit');
-        Route::put('/categories/{id}', [AdminController::class, 'updateCategory'])->name('categories.update');
-        Route::delete('/categories/{id}', [AdminController::class, 'destroyCategory'])->name('categories.destroy');
+        Route::get('/categories/{id}/edit', [AdminController::class, 'editCategory'])->whereNumber('id')->name('categories.edit');
+        Route::put('/categories/{id}', [AdminController::class, 'updateCategory'])->whereNumber('id')->name('categories.update');
+        Route::delete('/categories/{id}', [AdminController::class, 'destroyCategory'])->whereNumber('id')->name('categories.destroy');
 
         // Manage Reviews for a Listing
-        Route::get('/listings/{id}/reviews', [AdminController::class, 'listingReviews'])->name('listings.reviews');
-        Route::patch('/reviews/{id}/toggle-visibility', [AdminController::class, 'toggleReviewVisibility'])->name('reviews.toggle');
-        Route::delete('/reviews/{id}', [AdminController::class, 'destroyReview'])->name('reviews.destroy');
+        Route::get('/listings/{id}/reviews', [AdminController::class, 'listingReviews'])->whereNumber('id')->name('listings.reviews');
+        Route::patch('/reviews/{id}/toggle-visibility', [AdminController::class, 'toggleReviewVisibility'])->whereNumber('id')->name('reviews.toggle');
+        Route::delete('/reviews/{id}', [AdminController::class, 'destroyReview'])->whereNumber('id')->name('reviews.destroy');
 
         // Promotion Plans
         Route::get('/plans', [AdminController::class, 'plansIndex'])->name('plans.index');
         Route::get('/plans/create', [AdminController::class, 'createPlan'])->name('plans.create');
         Route::post('/plans', [AdminController::class, 'storePlan'])->name('plans.store');
-        Route::get('/plans/{id}/edit', [AdminController::class, 'editPlan'])->name('plans.edit');
-        Route::put('/plans/{id}', [AdminController::class, 'updatePlan'])->name('plans.update');
-        Route::patch('/plans/{id}/toggle-visibility', [AdminController::class, 'togglePlanVisibility'])->name('plans.toggle');
-        Route::delete('/plans/{id}', [AdminController::class, 'destroyPlan'])->name('plans.destroy');
+        Route::get('/plans/{id}/edit', [AdminController::class, 'editPlan'])->whereNumber('id')->name('plans.edit');
+        Route::put('/plans/{id}', [AdminController::class, 'updatePlan'])->whereNumber('id')->name('plans.update');
+        Route::patch('/plans/{id}/toggle-visibility', [AdminController::class, 'togglePlanVisibility'])->whereNumber('id')->name('plans.toggle');
+        Route::delete('/plans/{id}', [AdminController::class, 'destroyPlan'])->whereNumber('id')->name('plans.destroy');
     });
         
 });

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Services\ListingService;
+use App\Http\Resources\ReviewResource;
 use App\Services\ReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,8 +11,7 @@ use Illuminate\Http\Request;
 class ReviewController extends Controller
 {
     public function __construct(
-        protected ReviewService $reviewService,
-        protected ListingService $listingService
+        protected ReviewService $reviewService
     ) {
     }
 
@@ -24,19 +23,8 @@ class ReviewController extends Controller
     {
         $reviews = $this->reviewService->getVisibleReviewsPaginated(10);
 
-        $items = collect($reviews->items())->map(fn ($review) => [
-            'id' => $review->id,
-            'listing_id' => $review->listing_id,
-            'listing_title' => $review->listing->title ?? ('Listing #' . $review->listing_id),
-            'author_id' => $review->author_id,
-            'author_name' => $review->author->name ?? 'Utilizator',
-            'rating' => (int) $review->rating,
-            'comment' => $review->comment,
-            'created_at_human' => $review->created_at?->diffForHumans(),
-        ])->values();
-
         return response()->json([
-            'reviews' => $items,
+            'reviews' => ReviewResource::collection($reviews->items())->resolve(),
             'meta' => [
                 'current_page' => $reviews->currentPage(),
                 'last_page' => $reviews->lastPage(),
@@ -51,12 +39,9 @@ class ReviewController extends Controller
      */
     public function store(Request $request, int|string $id): JsonResponse
     {
-        $authorId = auth()->id();
-        if (!$authorId) {
-            return response()->json(['message' => 'Neautentificat.'], 401);
-        }
+        $authorId = (int) $request->user()->id;
 
-        $eligibilityError = $this->reviewService->checkReviewEligibility($id, (int) $authorId);
+        $eligibilityError = $this->reviewService->checkReviewEligibility($id, $authorId);
         if ($eligibilityError !== null) {
             return response()->json([
                 'message' => $eligibilityError['message'],
@@ -72,19 +57,12 @@ class ReviewController extends Controller
             'listing_id' => (int) $id,
             'rating' => (int) $validated['rating'],
             'comment' => $validated['comment'],
-        ], (int) $authorId);
+        ], $authorId);
+        $review->setRelation('author', $request->user());
 
         return response()->json([
             'message' => 'Recenzia a fost adăugată cu succes!',
-            'review' => [
-                'id' => $review->id,
-                'listing_id' => $review->listing_id,
-                'author_id' => $review->author_id,
-                'author_name' => $request->user()?->name ?? 'Utilizator',
-                'rating' => (int) $review->rating,
-                'comment' => $review->comment,
-                'created_at_human' => $review->created_at?->diffForHumans(),
-            ],
+            'review' => (new ReviewResource($review))->resolve(),
         ], 201);
     }
 
@@ -94,32 +72,22 @@ class ReviewController extends Controller
      */
     public function update(Request $request, int|string $id): JsonResponse
     {
-        $userId = auth()->id();
-        if (!$userId) {
-            return response()->json(['message' => 'Neautentificat.'], 401);
-        }
+        $userId = (int) $request->user()->id;
 
         $validated = $request->validate([
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['required', 'string', 'max:1000'],
         ]);
 
-        $review = $this->reviewService->updateReview($id, $validated, (int) $userId);
+        $review = $this->reviewService->updateReview($id, $validated, $userId);
         if (!$review) {
             return response()->json(['message' => 'Nu ai permisiunea să modifici această recenzie.'], 403);
         }
+        $review->setRelation('author', $request->user());
 
         return response()->json([
             'message' => 'Recenzia a fost actualizată!',
-            'review' => [
-                'id' => $review->id,
-                'listing_id' => $review->listing_id,
-                'author_id' => $review->author_id,
-                'author_name' => $request->user()?->name ?? 'Utilizator',
-                'rating' => (int) $review->rating,
-                'comment' => $review->comment,
-                'created_at_human' => $review->created_at?->diffForHumans(),
-            ],
+            'review' => (new ReviewResource($review))->resolve(),
         ], 200);
     }
 
@@ -127,14 +95,11 @@ class ReviewController extends Controller
      * DELETE /api/reviews/{id}
      * Șterge recenzia proprie a utilizatorului autentificat
      */
-    public function destroy(int|string $id): JsonResponse
+    public function destroy(Request $request, int|string $id): JsonResponse
     {
-        $userId = auth()->id();
-        if (!$userId) {
-            return response()->json(['message' => 'Neautentificat.'], 401);
-        }
+        $userId = (int) $request->user()->id;
 
-        $listingId = $this->reviewService->deleteOwnReview($id, (int) $userId);
+        $listingId = $this->reviewService->deleteOwnReview($id, $userId);
         if (!$listingId) {
             return response()->json(['message' => 'Nu ai permisiunea să ștergi această recenzie.'], 403);
         }
