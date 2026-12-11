@@ -40,11 +40,11 @@ class PromotionPlanAccessor
     }
 
     /**
-     * Actualizează un plan de promovare existent.
+     * Actualizează un plan de promovare existent (excluzând cele șterse logic).
      */
     public function update(int|string $id, array $data): bool
     {
-        $plan = PromotionPlan::find($id);
+        $plan = PromotionPlan::where('is_deleted', false)->find($id);
         return $plan ? $plan->update($data) : false;
     }
 
@@ -58,11 +58,11 @@ class PromotionPlanAccessor
     }
 
     /**
-     * Comută vizibilitatea (is_hidden) a unui plan de promovare.
+     * Comută vizibilitatea (is_hidden) a unui plan de promovare (excluzând cele șterse logic).
      */
     public function toggleHidden(int|string $id): ?PromotionPlan
     {
-        $plan = PromotionPlan::find($id);
+        $plan = PromotionPlan::where('is_deleted', false)->find($id);
         if (!$plan) {
             return null;
         }
@@ -77,7 +77,7 @@ class PromotionPlanAccessor
      */
     public function hasPromotions(int|string $id): bool
     {
-        $plan = PromotionPlan::find($id);
+        $plan = PromotionPlan::where('is_deleted', false)->find($id);
 
         return $plan ? $plan->promotions()->exists() : false;
     }

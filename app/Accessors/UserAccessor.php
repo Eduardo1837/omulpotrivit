@@ -73,6 +73,25 @@ class UserAccessor
     }
 
     /**
+     * Actualizează profilul utilizatorului și resetează email_verified_at dacă email-ul s-a schimbat.
+     */
+    public function updateProfile(int|string $id, array $data): ?User
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return null;
+        }
+
+        $user->fill($data);
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+        $user->save();
+
+        return $user;
+    }
+
+    /**
      * Șterge un utilizator după ID.
      */
     public function delete(int|string $id): bool

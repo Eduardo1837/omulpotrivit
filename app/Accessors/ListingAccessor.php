@@ -67,11 +67,13 @@ class ListingAccessor
     }
 
     /**
-     * Găsește o listare după ID împreună cu datele categoriei, ale furnizorului și imaginile.
+     * Găsește o listare după ID (excluzând cele șterse) împreună cu datele categoriei, ale furnizorului și imaginile.
      */
     public function getById(int|string $id): ?Listing
     {
-        return Listing::with(['category', 'provider', 'images'])->find($id);
+        return Listing::with(['category', 'provider', 'images'])
+            ->where('status', '!=', 'deleted')
+            ->find($id);
     }
 
     /**
@@ -85,11 +87,13 @@ class ListingAccessor
     }
 
     /**
-     * Filtrează listările după cheia străină category_id.
+     * Filtrează listările (excluzând cele șterse) după cheia străină category_id.
      */
     public function getByCategoryId(int|string $categoryId): Collection
     {
-        return Listing::where('category_id', $categoryId)->get();
+        return Listing::where('category_id', $categoryId)
+            ->where('status', '!=', 'deleted')
+            ->get();
     }
 
     /**
@@ -188,11 +192,11 @@ class ListingAccessor
     }
 
     /**
-     * Actualizează o listare existentă.
+     * Actualizează o listare existentă (excluzând cele șterse).
      */
     public function update(int|string $id, array $data): bool
     {
-        $listing = Listing::find($id);
+        $listing = Listing::where('status', '!=', 'deleted')->find($id);
         return $listing ? $listing->update($data) : false;
     }
 
@@ -201,7 +205,7 @@ class ListingAccessor
      */
     public function softDelete(int|string $id): bool
     {
-        $listing = Listing::find($id);
+        $listing = Listing::where('status', '!=', 'deleted')->find($id);
         return $listing ? $listing->update(['status' => 'inactiv']) : false;
     }
 
@@ -210,7 +214,7 @@ class ListingAccessor
      */
     public function markAsDeleted(int|string $id): bool
     {
-        $listing = Listing::find($id);
+        $listing = Listing::where('status', '!=', 'deleted')->find($id);
         return $listing ? $listing->update(['status' => 'deleted', 'is_featured' => false]) : false;
     }
 
