@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Accessors\ListingAccessor;
 use App\Accessors\ReviewAccessor;
 use App\Events\ReviewCreated;
 use App\Models\Review;
@@ -14,6 +15,7 @@ class ReviewService
 {
     public function __construct(
         protected ReviewAccessor $reviewAccessor,
+        protected ListingAccessor $listingAccessor,
         protected EntityCacheService $entityCache,
         protected EntityLogService $entityLog
     ) {
@@ -45,6 +47,40 @@ class ReviewService
             "listing.{$listingId}.{$scope}",
             fn () => $this->reviewAccessor->getByListingId($listingId, $visibleOnly)
         );
+    }
+
+    /**
+     * Verifică regulile de business pentru crearea unei recenzii (anunț activ, fără auto-recenzie, fără duplicate).
+     * Returnează null dacă recenzia este permisă, sau ['status' => int, 'message' => string] în caz de eroare.
+     */
+    public function checkReviewEligibility(int|string $listingId, int $authorId): ?array
+    {
+        $listing = $this->listingAccessor->getActiveById($listingId);
+        if (!$listing) {
+            return [
+                'status' => 404,
+                'message' => 'Anunțul nu a fost găsit.',
+            ];
+        }
+
+        if ((int) $listing->provider_id === $authorId) {
+            return [
+                'status' => 403,
+                'message' => 'Nu poți lăsa o recenzie propriului tău anunț.',
+            ];
+        }
+
+        $existing = $this->getReviewsForListing($listingId, visibleOnly: false)
+            ->firstWhere('author_id', $authorId);
+
+        if ($existing) {
+            return [
+                'status' => 422,
+                'message' => 'Ai lăsat deja o recenzie pentru acest anunț.',
+            ];
+        }
+
+        return null;
     }
 
     /**

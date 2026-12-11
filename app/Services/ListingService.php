@@ -381,10 +381,36 @@ class ListingService
     }
 
     /**
+     * Verifică dacă un utilizator are permisiunea să gestioneze (editeze/șteargă/comute) o listare.
+     */
+    public function canUserManageListing(Listing $listing, ?int $userId, bool $isAdmin = false): bool
+    {
+        if ($isAdmin) {
+            return true;
+        }
+
+        return $userId !== null && (int) $listing->provider_id === $userId;
+    }
+
+    /**
      * Actualizează o listare existentă, invalidează cache-ul și înregistrează în log.
      */
-    public function updateListing(int|string $id, array $data, ?int $actingUserId = null): bool
+    public function updateListing(int|string $id, array $data, ?int $actingUserId = null, bool $isAdmin = false): bool
     {
+        if ($actingUserId !== null && !$isAdmin) {
+            $listing = $this->listingAccessor->getById($id);
+            if (!$listing || !$this->canUserManageListing($listing, $actingUserId, false)) {
+                Log::warning('Unauthorized or missing listing update attempt', [
+                    'listing_id' => $id,
+                    'acting_user_id' => $actingUserId,
+                ]);
+                $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $id, [
+                    'attempted_action' => 'update',
+                ], $actingUserId);
+                return false;
+            }
+        }
+
         $updated = $this->listingAccessor->update($id, $data);
 
         if ($updated) {
@@ -542,14 +568,14 @@ class ListingService
     /**
      * Comută statusul unei listări între 'activ' și 'inactiv' (ștergere/reactivare logică).
      */
-    public function toggleListingStatus(int|string $id, ?int $actingUserId = null): ?Listing
+    public function toggleListingStatus(int|string $id, ?int $actingUserId = null, bool $isAdmin = false): ?Listing
     {
         $listing = $this->listingAccessor->getById($id);
         if (!$listing) {
             return null;
         }
 
-        if ($actingUserId !== null && (int) $listing->provider_id !== $actingUserId) {
+        if ($actingUserId !== null && !$this->canUserManageListing($listing, $actingUserId, $isAdmin)) {
             Log::warning('Unauthorized listing status toggle attempt', [
                 'listing_id' => $id,
                 'acting_user_id' => $actingUserId,
@@ -579,8 +605,22 @@ class ListingService
     /**
      * Ștergere logică a unei listări (status = 'inactiv'), invalidare cache și logging.
      */
-    public function deleteListing(int|string $id, ?int $actingUserId = null): bool
+    public function deleteListing(int|string $id, ?int $actingUserId = null, bool $isAdmin = false): bool
     {
+        if ($actingUserId !== null && !$isAdmin) {
+            $listing = $this->listingAccessor->getById($id);
+            if (!$listing || !$this->canUserManageListing($listing, $actingUserId, false)) {
+                Log::warning('Unauthorized or missing listing soft-delete attempt', [
+                    'listing_id' => $id,
+                    'acting_user_id' => $actingUserId,
+                ]);
+                $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $id, [
+                    'attempted_action' => 'soft_delete',
+                ], $actingUserId);
+                return false;
+            }
+        }
+
         $deleted = $this->listingAccessor->softDelete($id);
 
         if ($deleted) {
@@ -605,8 +645,22 @@ class ListingService
     /**
      * Marchează o listare ca ștearsă (status = 'deleted') pentru păstrarea istoricului, fără a o elimina din DB.
      */
-    public function markListingAsDeleted(int|string $id, ?int $actingUserId = null): bool
+    public function markListingAsDeleted(int|string $id, ?int $actingUserId = null, bool $isAdmin = false): bool
     {
+        if ($actingUserId !== null && !$isAdmin) {
+            $listing = $this->listingAccessor->getById($id);
+            if (!$listing || !$this->canUserManageListing($listing, $actingUserId, false)) {
+                Log::warning('Unauthorized or missing listing delete attempt', [
+                    'listing_id' => $id,
+                    'acting_user_id' => $actingUserId,
+                ]);
+                $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $id, [
+                    'attempted_action' => 'mark_deleted',
+                ], $actingUserId);
+                return false;
+            }
+        }
+
         $deleted = $this->listingAccessor->markAsDeleted($id);
 
         if ($deleted) {

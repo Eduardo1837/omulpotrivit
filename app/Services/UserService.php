@@ -201,6 +201,72 @@ class UserService
     }
 
     /**
+     * Înregistrează un utilizator nou din formularul web (Breeze).
+     */
+    public function registerWebUser(array $data): User
+    {
+        $user = $this->userAccessor->create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'password' => Hash::make($data['password']),
+        ]);
+
+        $this->invalidateUsersCache([
+            'action' => 'web_registered',
+            'user_id' => $user->id,
+        ]);
+
+        $this->entityLog->info(EntityLogService::ENTITY_USER, 'registered_web', $user->id, [
+            'email' => $user->email,
+        ], $user->id);
+
+        return $user;
+    }
+
+    /**
+     * Actualizează profilul utilizatorului autentificat.
+     */
+    public function updateProfile(int|string $userId, array $data): ?User
+    {
+        $user = $this->userAccessor->updateProfile($userId, $data);
+        if (!$user) {
+            return null;
+        }
+
+        $this->invalidateUsersCache([
+            'action' => 'profile_updated',
+            'user_id' => $user->id,
+        ]);
+
+        $this->entityLog->info(EntityLogService::ENTITY_USER, 'profile_updated', $user->id, [
+            'updated_fields' => array_keys($data),
+        ], $user->id);
+
+        return $user;
+    }
+
+    /**
+     * Șterge propriul cont al utilizatorului autentificat.
+     */
+    public function deleteProfile(int|string $userId, ?string $email = null): bool
+    {
+        $deleted = $this->userAccessor->delete($userId);
+
+        if ($deleted) {
+            $this->invalidateUsersCache([
+                'action' => 'profile_deleted',
+                'user_id' => $userId,
+            ]);
+
+            $this->entityLog->warning(EntityLogService::ENTITY_USER, 'profile_deleted', $userId, [
+                'email' => $email,
+            ], (int) $userId);
+        }
+
+        return $deleted;
+    }
+
+    /**
      * Invalidează cache-ul pentru utilizatori și entitățile dependente.
      */
     public function invalidateUsersCache(array $context = []): void
