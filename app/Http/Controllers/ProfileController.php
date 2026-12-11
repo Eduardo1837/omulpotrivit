@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
-use App\Services\EntityLogService;
 use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,8 +13,7 @@ use Illuminate\View\View;
 class ProfileController extends Controller
 {
     public function __construct(
-        protected UserService $userService,
-        protected EntityLogService $entityLog
+        protected UserService $userService
     ) {
     }
     /**
@@ -33,22 +31,7 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
-
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
-        }
-
-        $request->user()->save();
-
-        $this->userService->invalidateUsersCache([
-            'action' => 'profile_updated',
-            'user_id' => $request->user()->id,
-        ]);
-
-        $this->entityLog->info(EntityLogService::ENTITY_USER, 'profile_updated', $request->user()->id, [
-            'updated_fields' => array_keys($request->validated()),
-        ], $request->user()->id);
+        $this->userService->updateProfile($request->user()->id, $request->validated());
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
@@ -64,19 +47,11 @@ class ProfileController extends Controller
 
         $user = $request->user();
         $userId = $user->id;
+        $userEmail = $user->email;
 
         Auth::logout();
 
-        $user->delete();
-
-        $this->userService->invalidateUsersCache([
-            'action' => 'profile_deleted',
-            'user_id' => $userId,
-        ]);
-
-        $this->entityLog->warning(EntityLogService::ENTITY_USER, 'profile_deleted', $userId, [
-            'email' => $user->email,
-        ], $userId);
+        $this->userService->deleteProfile($userId, $userEmail);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

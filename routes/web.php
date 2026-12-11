@@ -6,11 +6,6 @@ use App\Http\Controllers\ListingController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Middleware\AdminMiddleware;
 use Illuminate\Support\Facades\Route;
-use App\Models\Category;
-use App\Models\Listing;
-use App\Models\Tag;
-use App\Accessors\CategoryAccessor;
-use App\Accessors\ListingAccessor;
 
 // ----------------------------------------------------
 // Public Routes
@@ -26,22 +21,7 @@ Route::get('/auth-required', function () {
 // ----------------------------------------------------
 Route::middleware(['auth'])->group(function () {
     
-    Route::get('/laborator', function () {
-        $categoryAccessor = new CategoryAccessor();
-        $listingAccessor  = new ListingAccessor();
-        
-        $categoriesEager = $categoryAccessor->getAll();
-        $categoriesLazy = Category::all();
-        $listingsFromCategory = $listingAccessor->getByCategoryId(1);
-        $tags = Tag::all();
-
-        return view('laborator', [
-            'categoriesEager'      => $categoriesEager,
-            'categoriesLazy'       => $categoriesLazy,
-            'listingsFromCategory' => $listingsFromCategory,
-            'tags'                 => $tags,
-        ]);
-    });
+    Route::get('/laborator', [ListingController::class, 'laborator'])->name('laborator');
 
     Route::get('/listings', [ListingController::class, 'index'])->name('listings.index');
     Route::get('/listings/{id}', [ListingController::class, 'details'])->whereNumber('id')->name('listings.details');

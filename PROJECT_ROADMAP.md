@@ -212,7 +212,7 @@ erDiagram
 
 | Method | URI | Route Name | Handler | View / Behavior |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/laborator` | — | Closure | Demonstrates Eager (`CategoryAccessor->getAll()`) vs. Lazy (`Category::all()`) loading + `Tag::all()` -> `laborator.blade.php` |
+| `GET` | `/laborator` | `laborator` | `ListingController@laborator` | Delegates to `CategoryService` & `ListingService` -> `laborator.blade.php` |
 | `GET` | `/dashboard` | `dashboard` | Closure (`verified` middleware) | Redirects `role === 'admin'` to `admin.dashboard`; other users to `home` |
 | `GET` | `/listings` | `listings.index` | `ListingController@index` | Returns `ListingResource::collection` if `wantsJson()`, else `listings/index.blade.php` (`ListingViewModel` collection) |
 | `GET` | `/listings/{id}` | `listings.details` | `ListingController@details` | Constrained by `whereNumber('id')`; returns `ListingResource` if `wantsJson()`, else `listings/details.blade.php` |
