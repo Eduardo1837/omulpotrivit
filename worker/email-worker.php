@@ -44,7 +44,7 @@ $rabbitConfig = [
     'vhost' => (string) $env('RABBITMQ_VHOST', '/'),
     'ssl' => filter_var($env('RABBITMQ_SSL', false), FILTER_VALIDATE_BOOLEAN),
     'connection_timeout' => (float) $env('RABBITMQ_CONNECTION_TIMEOUT', 5.0),
-    'read_write_timeout' => (float) $env('RABBITMQ_READ_WRITE_TIMEOUT', 5.0),
+    'read_write_timeout' => 0.0,
 ];
 
 $queue = (string) $env('RABBITMQ_EMAIL_QUEUE', 'omulpotrivit.emails');
@@ -139,10 +139,14 @@ try {
 } catch (Throwable $e) {
     fwrite(STDERR, "[Worker][STOP] Worker loop terminated: {$e->getMessage()}\n");
 } finally {
-    if ($channel->is_open()) {
+    try {
         $channel->close();
+    } catch (Throwable) {
     }
-    if ($connection->isConnected()) {
-        $connection->close();
+    try {
+        if ($connection->isConnected()) {
+            $connection->close();
+        }
+    } catch (Throwable) {
     }
 }

@@ -61,11 +61,17 @@ class RabbitMqPublisherService
 
             return true;
         } finally {
-            if ($channel !== null && $channel->is_open()) {
-                $channel->close();
+            if ($channel !== null) {
+                try {
+                    $channel->close();
+                } catch (\Throwable) {
+                }
             }
-            if ($connection->isConnected()) {
-                $connection->close();
+            try {
+                if ($connection->isConnected()) {
+                    $connection->close();
+                }
+            } catch (\Throwable) {
             }
         }
     }
