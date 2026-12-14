@@ -3,16 +3,51 @@
 namespace App\Accessors;
 
 use App\Models\Listing;
+use App\Models\Promotion;
+use App\Models\PromotionPlan;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class ListingAccessor
 {
     /**
-     * Returnează toate listările împreună cu categoria din care fac parte.
+     * Returnează toate listările (excluzând cele șterse) împreună cu categoria și furnizorul.
      */
     public function getAll(): Collection
     {
-        return Listing::with(['category', 'provider'])->latest()->get();
+        return Listing::with(['category', 'provider'])
+            ->where('status', '!=', 'deleted')
+            ->latest()
+            ->get();
+    }
+
+    /**
+     * Atașează prețul celui mai scump plan activ al furnizorului (sau al anunțului)
+     * și ordonează: 1) is_featured DESC, 2) plan_priority_price DESC, 3) created_at DESC.
+     */
+    protected function applyPlanPriorityOrder($query)
+    {
+        $maxPlanPriceSubquery = PromotionPlan::selectRaw('COALESCE(MAX(promotion_plans.price), 0)')
+            ->join('promotions', 'promotions.plan_id', '=', 'promotion_plans.id')
+            ->where('promotions.status', 'ACTIVE')
+            ->where(function ($q) {
+                $q->whereColumn('promotions.listing_id', 'listings.id')
+                  ->orWhere(function ($q2) {
+                      $q2->whereNull('promotions.listing_id')
+                         ->whereColumn('promotions.user_id', 'listings.provider_id');
+                  });
+            })
+            ->where(function ($q) {
+                $q->whereNull('promotions.endsAt')
+                  ->orWhere('promotions.endsAt', '>', now());
+            });
+
+        return $query
+            ->select('listings.*')
+            ->selectSub($maxPlanPriceSubquery, 'plan_priority_price')
+            ->orderByDesc('is_featured')
+            ->orderByDesc('plan_priority_price')
+            ->latest('listings.created_at');
     }
 
     /**
@@ -20,11 +55,8 @@ class ListingAccessor
      */
     public function getActiveAll(): Collection
     {
-        return Listing::with('category')
-            ->where('status', 'activ')
-            ->orderByDesc('is_featured')
-            ->latest()
-            ->get();
+        $query = Listing::with(['category', 'provider', 'images'])->where('status', 'activ');
+        return $this->applyPlanPriorityOrder($query)->get();
     }
 
     /**
@@ -32,38 +64,38 @@ class ListingAccessor
      */
     public function getActiveHomeListings(int $limit = 6): Collection
     {
-        return Listing::with('category')
-            ->where('status', 'activ')
-            ->orderByDesc('is_featured')
-            ->latest()
-            ->take($limit)
-            ->get();
+        $query = Listing::with(['category', 'provider', 'images'])->where('status', 'activ');
+        return $this->applyPlanPriorityOrder($query)->take($limit)->get();
     }
 
     /**
-     * Găsește o listare după ID împreună cu datele categoriei.
+     * Găsește o listare după ID (excluzând cele șterse) împreună cu datele categoriei, ale furnizorului și imaginile.
      */
     public function getById(int|string $id): ?Listing
     {
-        return Listing::with('category')->find($id);
+        return Listing::with(['category', 'provider', 'images'])
+            ->where('status', '!=', 'deleted')
+            ->find($id);
     }
 
     /**
-     * Găsește o listare activă după ID împreună cu datele categoriei.
+     * Găsește o listare activă după ID împreună cu datele categoriei, ale furnizorului și imaginile.
      */
     public function getActiveById(int|string $id): ?Listing
     {
-        return Listing::with('category')
+        return Listing::with(['category', 'provider', 'images'])
             ->where('status', 'activ')
             ->find($id);
     }
 
     /**
-     * Filtrează listările după cheia străină category_id.
+     * Filtrează listările (excluzând cele șterse) după cheia străină category_id.
      */
     public function getByCategoryId(int|string $categoryId): Collection
     {
-        return Listing::where('category_id', $categoryId)->get();
+        return Listing::where('category_id', $categoryId)
+            ->where('status', '!=', 'deleted')
+            ->get();
     }
 
     /**
@@ -71,12 +103,10 @@ class ListingAccessor
      */
     public function getActiveByCategoryId(int|string $categoryId): Collection
     {
-        return Listing::with('category')
+        $query = Listing::with(['category', 'provider', 'images'])
             ->where('status', 'activ')
-            ->where('category_id', $categoryId)
-            ->orderByDesc('is_featured')
-            ->latest()
-            ->get();
+            ->where('category_id', $categoryId);
+        return $this->applyPlanPriorityOrder($query)->get();
     }
 
     /**
@@ -86,6 +116,7 @@ class ListingAccessor
     {
         $query = Listing::with([
             'category',
+            'images',
             'reviews' => fn ($q) => $q->where('is_hidden', false),
         ])
             ->where('provider_id', $userId)
@@ -100,17 +131,30 @@ class ListingAccessor
     }
 
     /**
-     * Numără listările unui utilizator.
+     * Query de bază pentru listările neșterse ale unui utilizator.
      */
-    public function countByUserId(int|string $userId, bool $activeOnly = true): int
+    protected function userListingsQuery(int|string $userId, bool $activeOnly = true, ?bool $isFeatured = null): Builder
     {
-        $query = Listing::where('provider_id', $userId);
+        $query = Listing::where('provider_id', $userId)
+            ->where('status', '!=', 'deleted');
 
         if ($activeOnly) {
             $query->where('status', 'activ');
         }
 
-        return $query->count();
+        if ($isFeatured !== null) {
+            $query->where('is_featured', $isFeatured);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Numără listările unui utilizator (opțional filtrate după is_featured).
+     */
+    public function countByUserId(int|string $userId, bool $activeOnly = true, ?bool $isFeatured = null): int
+    {
+        return $this->userListingsQuery($userId, $activeOnly, $isFeatured)->count();
     }
 
     /**
@@ -118,14 +162,7 @@ class ListingAccessor
      */
     public function countFreeByUserId(int|string $userId, bool $activeOnly = true): int
     {
-        $query = Listing::where('provider_id', $userId)
-            ->where('is_featured', false);
-
-        if ($activeOnly) {
-            $query->where('status', 'activ');
-        }
-
-        return $query->count();
+        return $this->countByUserId($userId, $activeOnly, false);
     }
 
     /**
@@ -133,10 +170,7 @@ class ListingAccessor
      */
     public function hasFeaturedByUserId(int|string $userId): bool
     {
-        return Listing::where('provider_id', $userId)
-            ->where('status', 'activ')
-            ->where('is_featured', true)
-            ->exists();
+        return $this->userListingsQuery($userId, true, true)->exists();
     }
 
     /**
@@ -144,14 +178,7 @@ class ListingAccessor
      */
     public function countFeaturedByUserId(int|string $userId, bool $activeOnly = true): int
     {
-        $query = Listing::where('provider_id', $userId)
-            ->where('is_featured', true);
-
-        if ($activeOnly) {
-            $query->where('status', 'activ');
-        }
-
-        return $query->count();
+        return $this->countByUserId($userId, $activeOnly, true);
     }
 
     /**
@@ -163,11 +190,11 @@ class ListingAccessor
     }
 
     /**
-     * Actualizează o listare existentă.
+     * Actualizează o listare existentă (excluzând cele șterse).
      */
     public function update(int|string $id, array $data): bool
     {
-        $listing = Listing::find($id);
+        $listing = Listing::where('status', '!=', 'deleted')->find($id);
         return $listing ? $listing->update($data) : false;
     }
 
@@ -176,7 +203,7 @@ class ListingAccessor
      */
     public function softDelete(int|string $id): bool
     {
-        $listing = Listing::find($id);
+        $listing = Listing::where('status', '!=', 'deleted')->find($id);
         return $listing ? $listing->update(['status' => 'inactiv']) : false;
     }
 
@@ -185,39 +212,34 @@ class ListingAccessor
      */
     public function markAsDeleted(int|string $id): bool
     {
-        $listing = Listing::find($id);
-        return $listing ? $listing->update(['status' => 'deleted', 'is_featured' => false]) : false;
+        $listing = Listing::where('status', '!=', 'deleted')->find($id);
+        if (!$listing) {
+            return false;
+        }
+
+        $updated = $listing->update(['status' => 'deleted', 'is_featured' => false]);
+        if ($updated) {
+            Promotion::where('listing_id', $id)
+                ->where('status', 'ACTIVE')
+                ->update(['status' => 'REPLACED', 'endsAt' => now()]);
+        }
+
+        return $updated;
     }
 
     /**
-     * Șterge o listare după ID.
-     */
-    public function delete(int|string $id): bool
-    {
-        return (bool) Listing::destroy($id);
-    }
-
-    /**
-     * Returnează numărul total de listări.
+     * Returnează numărul total de listări (excluzând cele șterse).
      */
     public function countAll(): int
     {
-        return Listing::count();
+        return Listing::where('status', '!=', 'deleted')->count();
     }
 
     /**
-     * Salvare entitate nouă (echivalent AddEntity din cerință)
+     * Incrementează contorul views_count pentru o listare.
      */
-    public function addEntity(array $data): Listing
+    public function incrementViews(int|string $id): void
     {
-        return $this->create($data);
-    }
-
-    /**
-     * Actualizare entitate existentă (echivalent UpdateEntity din cerință)
-     */
-    public function updateEntity(int|string $id, array $data): bool
-    {
-        return $this->update($id, $data);
+        Listing::where('id', $id)->increment('views_count');
     }
 }

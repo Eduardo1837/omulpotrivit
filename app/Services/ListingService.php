@@ -3,25 +3,30 @@
 namespace App\Services;
 
 use App\Accessors\ListingAccessor;
+use App\Accessors\ListingImageAccessor;
 use App\Accessors\PromotionPlanAccessor;
 use App\Events\ListingPromoted;
 use App\Models\Listing;
 use App\Models\PromotionPlan;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as SupportCollection;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class ListingService
 {
-    public const CACHE_KEY_HOME_LISTINGS = 'home.listings.active';
-    public const CACHE_KEY_ACTIVE_LISTINGS = 'listings.active.all';
-    public const CACHE_KEY_PROMOTION_PLANS = 'promotion_plans.all';
-    public const CACHE_TTL_SECONDS = 300;
+    public const MAX_IMAGES_PER_LISTING = 8;
 
     public function __construct(
         protected ListingAccessor $listingAccessor,
-        protected PromotionPlanAccessor $promotionPlanAccessor
+        protected PromotionPlanAccessor $promotionPlanAccessor,
+        protected ListingImageAccessor $listingImageAccessor,
+        protected EntityCacheService $entityCache,
+        protected EntityLogService $entityLog,
+        protected PromotionPlanService $promotionPlanService,
+        protected ListingAnalyticsService $analyticsService
     ) {
     }
 
@@ -30,13 +35,11 @@ class ListingService
      */
     public function getHomeListings(int $limit = 6): Collection
     {
-        $cacheKey = $limit === 6
-            ? self::CACHE_KEY_HOME_LISTINGS
-            : self::CACHE_KEY_HOME_LISTINGS . '.' . $limit;
-
-        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($limit) {
-            return $this->listingAccessor->getActiveHomeListings($limit);
-        });
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "home.{$limit}",
+            fn () => $this->listingAccessor->getActiveHomeListings($limit)
+        );
     }
 
     /**
@@ -44,57 +47,85 @@ class ListingService
      */
     public function getAllActiveListings(): Collection
     {
-        return Cache::remember(self::CACHE_KEY_ACTIVE_LISTINGS, self::CACHE_TTL_SECONDS, function () {
-            return $this->listingAccessor->getActiveAll();
-        });
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            'active.all',
+            fn () => $this->listingAccessor->getActiveAll()
+        );
     }
 
     /**
-     * Returnează numărul total de listări pentru panoul de administrare.
+     * Returnează numărul total de listări pentru panoul de administrare, din cache.
      */
     public function countAllListings(): int
     {
-        return $this->listingAccessor->countAll();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            'count.all',
+            fn () => $this->listingAccessor->countAll()
+        );
     }
 
     /**
-     * Returnează toate listările (inclusiv inactive) pentru panoul de administrare.
+     * Returnează toate listările (inclusiv inactive) pentru panoul de administrare, din cache.
      */
     public function getAllListingsForAdmin(): Collection
     {
-        return $this->listingAccessor->getAll();
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            'admin.all',
+            fn () => $this->listingAccessor->getAll()
+        );
     }
 
     /**
-     * Găsește o listare activă după ID (pentru vizualizare publică).
+     * Găsește o listare activă după ID (pentru vizualizare publică), din cache.
      */
     public function getActiveListingById(int|string $id): ?Listing
     {
-        return $this->listingAccessor->getActiveById($id);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "active.id.{$id}",
+            fn () => $this->listingAccessor->getActiveById($id)
+        );
     }
 
     /**
-     * Găsește o listare după ID indiferent de status (pentru editare de către proprietar/admin).
+     * Găsește o listare după ID indiferent de status (pentru editare de către proprietar/admin), din cache.
      */
     public function getListingById(int|string $id): ?Listing
     {
-        return $this->listingAccessor->getById($id);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "id.{$id}",
+            fn () => $this->listingAccessor->getById($id)
+        );
     }
 
     /**
-     * Filtrează listările active după categorie.
+     * Filtrează listările active după categorie, din cache.
      */
     public function getActiveListingsByCategory(int|string $categoryId): Collection
     {
-        return $this->listingAccessor->getActiveByCategoryId($categoryId);
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "active.category.{$categoryId}",
+            fn () => $this->listingAccessor->getActiveByCategoryId($categoryId)
+        );
     }
 
     /**
-     * Returnează listările unui utilizator (cu recenzii vizibile).
+     * Returnează listările unui utilizator (cu recenzii vizibile), din cache.
      */
     public function getUserListings(int|string $userId, bool $activeOnly = true): Collection
     {
-        return $this->listingAccessor->getByUserId($userId, $activeOnly);
+        $scope = $activeOnly ? 'active' : 'all';
+
+        return $this->entityCache->remember(
+            EntityCacheService::ENTITY_LISTINGS,
+            "user.{$userId}.{$scope}",
+            fn () => $this->listingAccessor->getByUserId($userId, $activeOnly)
+        );
     }
 
     /**
@@ -116,6 +147,8 @@ class ListingService
         $featured->id = 1;
         $featured->created_at = now()->subDays(5);
         $featured->setRelation('category', (object) ['id' => 1, 'name' => 'IT & Programare']);
+        $featured->setRelation('images', collect());
+        $featured->setRelation('provider', (object) ['name' => 'Furnizor Demo', 'phone' => '0740 000 001', 'email' => 'demo@omulpotrivit.ro']);
         $featured->setRelation('reviews', collect([
             (object) ['id' => 1, 'author_id' => 0, 'rating' => 5, 'comment' => 'Serviciu excelent, livrare rapidă!', 'created_at' => now()->subDays(2), 'author' => (object) ['name' => 'Client Demo 1']],
             (object) ['id' => 2, 'author_id' => 0, 'rating' => 4, 'comment' => 'Comunicare foarte bună și cod curat.', 'created_at' => now()->subDay(), 'author' => (object) ['name' => 'Client Demo 2']],
@@ -135,6 +168,8 @@ class ListingService
         $free->id = 2;
         $free->created_at = now()->subDays(12);
         $free->setRelation('category', (object) ['id' => 2, 'name' => 'Casă & Grădină']);
+        $free->setRelation('images', collect());
+        $free->setRelation('provider', (object) ['name' => 'Furnizor Demo', 'phone' => '0740 000 002', 'email' => 'demo@omulpotrivit.ro']);
         $free->setRelation('reviews', collect());
 
         return collect([$featured, $free]);
@@ -150,45 +185,27 @@ class ListingService
     }
 
     /**
-     * Returnează planurile de promovare disponibile (din cache pentru cele vizibile).
+     * Returnează planurile de promovare disponibile, din cache.
      */
     public function getPromotionPlans(bool $visibleOnly = true): Collection
     {
-        if (!$visibleOnly) {
-            return $this->promotionPlanAccessor->getAll(visibleOnly: false);
-        }
-
-        return Cache::remember(self::CACHE_KEY_PROMOTION_PLANS, self::CACHE_TTL_SECONDS, function () {
-            return $this->promotionPlanAccessor->getAll(visibleOnly: true);
-        });
+        return $this->promotionPlanService->getPromotionPlans($visibleOnly);
     }
 
     /**
-     * Returnează ID-ul ultimului plan activ al utilizatorului.
+     * Returnează ID-ul ultimului plan activ al utilizatorului, din cache.
      */
     public function getUserActivePlanId(int|string $userId): ?int
     {
-        return $this->promotionPlanAccessor->getLatestActivePlanIdForUser($userId);
+        return $this->promotionPlanService->getUserActivePlanId($userId);
     }
 
     /**
-     * Returnează planul activ curent al utilizatorului (sau planul gratuit implicit).
+     * Returnează planul activ curent al utilizatorului (sau planul gratuit implicit), din cache.
      */
     public function getUserCurrentPlan(?int $userId): ?PromotionPlan
     {
-        if (!$userId) {
-            return null;
-        }
-
-        $planId = $this->getUserActivePlanId($userId);
-        if ($planId) {
-            $plan = $this->promotionPlanAccessor->getById($planId);
-            if ($plan) {
-                return $plan;
-            }
-        }
-
-        return $this->promotionPlanAccessor->getFreePlan();
+        return $this->promotionPlanService->getUserCurrentPlan($userId);
     }
 
     /**
@@ -196,21 +213,7 @@ class ListingService
      */
     public function selectUserPlan(int $userId, int $planId, string $paymentMethod = 'card'): ?PromotionPlan
     {
-        $plan = $this->promotionPlanAccessor->getById($planId);
-        if (!$plan || $plan->is_hidden || $plan->is_deleted) {
-            return null;
-        }
-
-        $this->promotionPlanAccessor->setUserPlan($userId, $plan, $paymentMethod);
-
-        Log::info('User selected promotion plan', [
-            'user_id' => $userId,
-            'plan_id' => $plan->id,
-            'plan_name' => $plan->name,
-            'payment_method' => $paymentMethod,
-        ]);
-
-        return $plan;
+        return $this->promotionPlanService->selectUserPlan($userId, $planId, $paymentMethod);
     }
 
     /**
@@ -266,15 +269,15 @@ class ListingService
      */
     public function getUserPromotionsHistory(int|string $userId): Collection
     {
-        return $this->promotionPlanAccessor->getUserPromotionsHistory($userId);
+        return $this->promotionPlanService->getUserPromotionsHistory($userId);
     }
 
     /**
      * Verifică dacă utilizatorul poate crea un anunț nou conform regulii planului gratuit:
      * - Un utilizator poate avea maximum 1 anunț gratuit activ (is_featured = false).
-     * - Anunțurile promovate (is_featured = true) sunt nelimitate și NU deblochează alte anunțuri gratuite.
+     * - Anunțurile promovate (is_featured = true) sunt permise și NU deblochează alte anunțuri gratuite.
      */
-    public function canUserCreateListing(?int $userId, bool $isFeatured = false): bool
+    public function canUserCreateListing(?int $userId, bool $isFeatured = false, bool $logOnBlock = true): bool
     {
         if (!$userId) {
             return false;
@@ -287,10 +290,15 @@ class ListingService
         $activeFreeCount = $this->listingAccessor->countFreeByUserId($userId, activeOnly: true);
 
         if ($activeFreeCount >= 1) {
-            Log::warning('Listing creation blocked by free-plan quota', [
-                'user_id' => $userId,
-                'active_free_listings_count' => $activeFreeCount,
-            ]);
+            if ($logOnBlock) {
+                Log::warning('Listing creation blocked by free-plan quota', [
+                    'user_id' => $userId,
+                    'active_free_listings_count' => $activeFreeCount,
+                ]);
+                $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'quota_blocked', null, [
+                    'active_free_listings_count' => $activeFreeCount,
+                ], $userId);
+            }
             return false;
         }
 
@@ -315,14 +323,63 @@ class ListingService
             'category_id' => $listing->category_id,
         ]);
 
+        $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'created', $listing->id, [
+            'title' => $listing->title,
+            'category_id' => $listing->category_id,
+            'price' => $listing->price,
+            'is_featured' => (bool) $listing->is_featured,
+        ], $userId);
+
+        return $listing;
+    }
+
+    /**
+     * Verifică dacă un utilizator are permisiunea să gestioneze (editeze/șteargă/comute) o listare.
+     */
+    public function canUserManageListing(Listing $listing, ?int $userId, bool $isAdmin = false): bool
+    {
+        if ($isAdmin) {
+            return true;
+        }
+
+        return $userId !== null && (int) $listing->provider_id === $userId;
+    }
+
+    /**
+     * Helper centralizat pentru încărcarea listării și verificarea permisiunii (fail-closed).
+     */
+    protected function authorizeListingAction(int|string $id, ?int $actingUserId, bool $isAdmin, string $action): ?Listing
+    {
+        $listing = $this->listingAccessor->getById($id);
+        if (!$listing || (!$isAdmin && !$this->canUserManageListing($listing, $actingUserId, false))) {
+            Log::warning("Unauthorized or missing listing {$action} attempt", [
+                'listing_id' => $id,
+                'acting_user_id' => $actingUserId,
+            ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $id, [
+                'attempted_action' => $action,
+            ], $actingUserId);
+            return null;
+        }
+
         return $listing;
     }
 
     /**
      * Actualizează o listare existentă, invalidează cache-ul și înregistrează în log.
      */
-    public function updateListing(int|string $id, array $data, ?int $actingUserId = null): bool
+    public function updateListing(int|string $id, array $data, ?int $actingUserId = null, bool $isAdmin = false): bool
     {
+        $listing = $this->authorizeListingAction($id, $actingUserId, $isAdmin, 'update');
+        if (!$listing) {
+            return false;
+        }
+
+        if (!$isAdmin) {
+            $data = Arr::except($data, ['is_featured', 'provider_id', 'status', 'views_count']);
+        }
+
+        $wasFeatured = (bool) $listing->is_featured;
         $updated = $this->listingAccessor->update($id, $data);
 
         if ($updated) {
@@ -334,11 +391,20 @@ class ListingService
                 'updated_fields' => array_keys($data),
             ]);
 
-            if (($data['is_featured'] ?? false) === true) {
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'updated', $id, [
+                'updated_fields' => array_keys($data),
+            ], $actingUserId);
+
+            if (!$wasFeatured && (($data['is_featured'] ?? false) === true)) {
                 Log::info('Listing promoted', [
                     'listing_id' => $id,
                     'acting_user_id' => $actingUserId,
                 ]);
+                $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'promoted', $id, [
+                    'via' => 'update',
+                ], $actingUserId);
+                $promotedListing = $this->listingAccessor->getById($id) ?? $listing;
+                ListingPromoted::dispatch($promotedListing, (int) ($actingUserId ?? $listing->provider_id), null);
             }
         }
 
@@ -351,17 +417,28 @@ class ListingService
      */
     public function checkPromotionPlanLimit(int $userId, int|string $listingId, ?int $planId = null): ?array
     {
-        if (!$planId) {
+        if ($planId === null) {
             return null;
         }
 
         $plan = $this->promotionPlanAccessor->getById($planId);
-        if (!$plan) {
-            return null;
+        if (!$plan || $plan->is_hidden) {
+            return [
+                'plan_name' => $plan?->name ?? 'Necunoscut',
+                'max_items' => 0,
+                'current_count' => $this->listingAccessor->countFeaturedByUserId($userId, activeOnly: true),
+            ];
         }
 
         $listing = $this->listingAccessor->getById($listingId);
         if ($listing && $listing->is_featured) {
+            if ((float) $plan->price <= 0 && $this->listingAccessor->countFreeByUserId($userId, activeOnly: true) >= 1) {
+                return [
+                    'plan_name' => $plan->name,
+                    'max_items' => 1,
+                    'current_count' => 1,
+                ];
+            }
             return null;
         }
 
@@ -371,6 +448,10 @@ class ListingService
                 'user_id' => $userId,
                 'plan_id' => $plan->id,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'promotion_blocked', $listingId, [
+                'reason' => 'free_plan',
+                'plan_id' => $plan->id,
+            ], $userId);
 
             return [
                 'plan_name' => $plan->name,
@@ -392,6 +473,12 @@ class ListingService
                 'max_items' => $plan->maxItems,
                 'current_promoted_count' => $currentPromotedCount,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'promotion_blocked', $listingId, [
+                'reason' => 'max_items_reached',
+                'plan_id' => $plan->id,
+                'max_items' => $plan->maxItems,
+                'current_promoted_count' => $currentPromotedCount,
+            ], $userId);
 
             return [
                 'plan_name' => $plan->name,
@@ -415,6 +502,9 @@ class ListingService
                 'listing_id' => $listingId,
                 'user_id' => $userId,
             ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $listingId, [
+                'attempted_action' => 'promote',
+            ], $userId);
             return false;
         }
 
@@ -423,16 +513,31 @@ class ListingService
         }
 
         $plan = $planId ? $this->promotionPlanAccessor->getById($planId) : null;
+        if ($planId !== null && (!$plan || $plan->is_hidden)) {
+            return false;
+        }
         $isFeatured = $plan ? ((float) $plan->price > 0) : true;
 
-        $updated = $this->listingAccessor->update($listingId, [
-            'is_featured' => $isFeatured,
-            'status' => 'activ',
-        ]);
+        $updated = DB::transaction(function () use ($listingId, $userId, $plan, $isFeatured) {
+            $ok = $this->listingAccessor->update($listingId, [
+                'is_featured' => $isFeatured,
+                'status' => 'activ',
+            ]);
+
+            if ($ok && $plan) {
+                $this->promotionPlanAccessor->recordUserPromotion($userId, $listingId, $plan);
+            }
+
+            return $ok;
+        });
 
         if ($updated) {
             if ($plan) {
-                $this->promotionPlanAccessor->recordUserPromotion($userId, $listingId, $plan);
+                $this->invalidatePromotionPlansCache([
+                    'action' => 'promote_listing',
+                    'user_id' => $userId,
+                    'plan_id' => $plan->id,
+                ]);
             }
             $this->invalidateListingsCache();
             Log::info($isFeatured ? 'Listing promoted via plan' : 'Listing switched to free plan', [
@@ -440,6 +545,13 @@ class ListingService
                 'user_id' => $userId,
                 'plan_id' => $plan?->id,
             ]);
+            $this->entityLog->info(
+                EntityLogService::ENTITY_LISTING,
+                $isFeatured ? 'promoted' : 'switched_to_free',
+                $listingId,
+                ['plan_id' => $plan?->id, 'plan_name' => $plan?->name],
+                $userId
+            );
 
             if ($isFeatured) {
                 $promotedListing = $this->listingAccessor->getById($listingId) ?? $listing;
@@ -453,22 +565,35 @@ class ListingService
     /**
      * Comută statusul unei listări între 'activ' și 'inactiv' (ștergere/reactivare logică).
      */
-    public function toggleListingStatus(int|string $id, ?int $actingUserId = null): ?Listing
+    public function toggleListingStatus(int|string $id, ?int $actingUserId = null, bool $isAdmin = false): ?Listing
     {
-        $listing = $this->listingAccessor->getById($id);
+        $listing = $this->authorizeListingAction($id, $actingUserId, $isAdmin, 'toggle_status');
         if (!$listing) {
             return null;
         }
 
-        if ($actingUserId !== null && (int) $listing->provider_id !== $actingUserId) {
-            Log::warning('Unauthorized listing status toggle attempt', [
-                'listing_id' => $id,
-                'acting_user_id' => $actingUserId,
-            ]);
-            return null;
+        $newStatus = $listing->status === 'activ' ? 'inactiv' : 'activ';
+
+        if (!$isAdmin && $newStatus === 'activ') {
+            if (!$listing->is_featured) {
+                if (!$this->canUserCreateListing((int) $listing->provider_id, false)) {
+                    return null;
+                }
+            } else {
+                $quotas = $this->getUserQuotas((int) $listing->provider_id);
+                if ($quotas['promotions_left'] !== null && $quotas['promotions_left'] <= 0) {
+                    Log::warning('Listing reactivation blocked by promotion quota', [
+                        'listing_id' => $id,
+                        'acting_user_id' => $actingUserId,
+                    ]);
+                    $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'quota_blocked', $id, [
+                        'attempted_action' => 'reactivate_featured',
+                    ], $actingUserId);
+                    return null;
+                }
+            }
         }
 
-        $newStatus = $listing->status === 'activ' ? 'inactiv' : 'activ';
         $this->listingAccessor->update($id, ['status' => $newStatus]);
         $this->invalidateListingsCache();
 
@@ -477,15 +602,24 @@ class ListingService
             'status' => $newStatus,
             'acting_user_id' => $actingUserId,
         ]);
+        $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'status_toggled', $id, [
+            'status' => $newStatus,
+        ], $actingUserId);
 
-        return $this->listingAccessor->getById($id);
+        $listing->status = $newStatus;
+        return $listing;
     }
 
     /**
      * Ștergere logică a unei listări (status = 'inactiv'), invalidare cache și logging.
      */
-    public function deleteListing(int|string $id, ?int $actingUserId = null): bool
+    public function deleteListing(int|string $id, ?int $actingUserId = null, bool $isAdmin = false): bool
     {
+        $listing = $this->authorizeListingAction($id, $actingUserId, $isAdmin, 'soft_delete');
+        if (!$listing) {
+            return false;
+        }
+
         $deleted = $this->listingAccessor->softDelete($id);
 
         if ($deleted) {
@@ -494,11 +628,9 @@ class ListingService
                 'listing_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
-        } else {
-            Log::warning('Listing logical deletion failed: listing not found', [
-                'listing_id' => $id,
-                'acting_user_id' => $actingUserId,
-            ]);
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'soft_deleted', $id, [
+                'status' => 'inactiv',
+            ], $actingUserId);
         }
 
         return $deleted;
@@ -507,8 +639,13 @@ class ListingService
     /**
      * Marchează o listare ca ștearsă (status = 'deleted') pentru păstrarea istoricului, fără a o elimina din DB.
      */
-    public function markListingAsDeleted(int|string $id, ?int $actingUserId = null): bool
+    public function markListingAsDeleted(int|string $id, ?int $actingUserId = null, bool $isAdmin = false): bool
     {
+        $listing = $this->authorizeListingAction($id, $actingUserId, $isAdmin, 'mark_deleted');
+        if (!$listing) {
+            return false;
+        }
+
         $deleted = $this->listingAccessor->markAsDeleted($id);
 
         if ($deleted) {
@@ -517,131 +654,153 @@ class ListingService
                 'listing_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'marked_deleted', $id, [
+                'status' => 'deleted',
+            ], $actingUserId);
         }
 
         return $deleted;
     }
 
     /**
-     * Ștergere permanentă (fizică) a unei listări din baza de date.
+     * Invalidează cache-ul pentru listări și entitățile dependente.
      */
-    public function forceDeleteListing(int|string $id, ?int $actingUserId = null): bool
+    public function invalidateListingsCache(array $context = []): void
     {
-        $deleted = $this->listingAccessor->delete($id);
+        $this->entityCache->invalidate(EntityCacheService::ENTITY_LISTINGS, $context);
+    }
 
-        if ($deleted) {
-            $this->invalidateListingsCache();
-            Log::warning('Listing permanently deleted', [
-                'listing_id' => $id,
-                'acting_user_id' => $actingUserId,
-            ]);
+    /**
+     * Încarcă și salvează imagini pentru o listare pe discul public (respectând limita totală de 8 imagini).
+     */
+    public function uploadListingImages(int|string $listingId, array $uploadedFiles, ?int $actingUserId = null, bool $isAdmin = false): void
+    {
+        if ($actingUserId !== null && !$isAdmin) {
+            $listing = $this->authorizeListingAction($listingId, $actingUserId, false, 'upload_images');
+            if (!$listing) {
+                return;
+            }
         }
 
-        return $deleted;
-    }
+        $existingCount = $this->listingImageAccessor->countByListingId($listingId);
+        $remainingSlots = max(0, self::MAX_IMAGES_PER_LISTING - $existingCount);
+        if ($remainingSlots === 0) {
+            return;
+        }
 
-    /**
-     * Invalidează cheile de cache pentru listări.
-     */
-    public function invalidateListingsCache(): void
-    {
-        Cache::forget(self::CACHE_KEY_HOME_LISTINGS);
-        Cache::forget(self::CACHE_KEY_ACTIVE_LISTINGS);
-    }
+        $paths = [];
+        foreach (array_slice($uploadedFiles, 0, $remainingSlots) as $file) {
+            if ($file && $file->isValid()) {
+                $paths[] = $file->store('listings', 'public');
+            }
+        }
 
-    /**
-     * Găsește un plan de promovare după ID.
-     */
-    public function getPromotionPlanById(int|string $id): ?PromotionPlan
-    {
-        return $this->promotionPlanAccessor->getById($id);
-    }
+        if ($paths === []) {
+            return;
+        }
 
-    /**
-     * Creează un plan de promovare nou, invalidează cache-ul și înregistrează în log.
-     */
-    public function createPromotionPlan(array $data): PromotionPlan
-    {
-        $plan = $this->promotionPlanAccessor->create($data);
-        $this->invalidatePromotionPlansCache();
+        try {
+            $this->listingImageAccessor->createMany($listingId, $paths);
+        } catch (\Throwable $e) {
+            Storage::disk('public')->delete($paths);
+            throw $e;
+        }
 
-        Log::info('Promotion plan created', [
-            'plan_id' => $plan->id,
-            'name' => $plan->name,
-            'price' => $plan->price,
+        $this->invalidateListingsCache();
+
+        Log::info('Listing images uploaded', [
+            'listing_id' => $listingId,
+            'count' => count($paths),
         ]);
-
-        return $plan;
+        $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'images_uploaded', $listingId, [
+            'count' => count($paths),
+        ], $actingUserId);
     }
 
     /**
-     * Actualizează un plan de promovare existent, invalidează cache-ul și înregistrează în log.
+     * Șterge o imagine a unei listări (verificând proprietarul sau rolul admin).
      */
-    public function updatePromotionPlan(int|string $id, array $data): bool
+    public function deleteListingImage(int|string $listingId, int|string $imageId, int $actingUserId, bool $isAdmin = false): bool
     {
-        $updated = $this->promotionPlanAccessor->update($id, $data);
-
-        if ($updated) {
-            $this->invalidatePromotionPlansCache();
-
-            Log::info('Promotion plan updated', [
-                'plan_id' => $id,
-                'updated_fields' => array_keys($data),
-            ]);
-        }
-
-        return $updated;
-    }
-
-    /**
-     * Comută vizibilitatea (ascuns/vizibil) unui plan de promovare.
-     */
-    public function togglePromotionPlanVisibility(int|string $id): ?PromotionPlan
-    {
-        $plan = $this->promotionPlanAccessor->toggleHidden($id);
-
-        if ($plan) {
-            $this->invalidatePromotionPlansCache();
-
-            Log::info('Promotion plan visibility toggled', [
-                'plan_id' => $id,
-                'is_hidden' => $plan->is_hidden,
-            ]);
-        }
-
-        return $plan;
-    }
-
-    /**
-     * Șterge un plan de promovare dacă nu are promovări asociate.
-     */
-    public function deletePromotionPlan(int|string $id): bool
-    {
-        if ($this->promotionPlanAccessor->hasPromotions($id)) {
-            Log::warning('Promotion plan deletion blocked: plan has associated promotions', [
-                'plan_id' => $id,
-            ]);
+        $image = $this->listingImageAccessor->getById($imageId);
+        if (!$image || (int) $image->listing_id !== (int) $listingId) {
             return false;
         }
 
-        $deleted = $this->promotionPlanAccessor->delete($id);
+        if (!$isAdmin && (int) ($image->listing?->provider_id ?? 0) !== $actingUserId) {
+            Log::warning('Unauthorized listing image deletion attempt', [
+                'listing_id' => $listingId,
+                'image_id' => $imageId,
+                'acting_user_id' => $actingUserId,
+            ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_LISTING, 'unauthorized_action', $listingId, [
+                'attempted_action' => 'delete_image',
+                'image_id' => $imageId,
+            ], $actingUserId);
+            return false;
+        }
+
+        $path = $image->path;
+        $deleted = $this->listingImageAccessor->delete($imageId);
 
         if ($deleted) {
-            $this->invalidatePromotionPlansCache();
-
-            Log::info('Promotion plan deleted', [
-                'plan_id' => $id,
+            Storage::disk('public')->delete($path);
+            $this->invalidateListingsCache();
+            Log::info('Listing image deleted', [
+                'listing_id' => $listingId,
+                'image_id' => $imageId,
+                'acting_user_id' => $actingUserId,
             ]);
+            $this->entityLog->info(EntityLogService::ENTITY_LISTING, 'image_deleted', $listingId, [
+                'image_id' => $imageId,
+            ], $actingUserId);
         }
 
         return $deleted;
     }
 
-    /**
-     * Invalidează cache-ul planurilor de promovare.
-     */
-    public function invalidatePromotionPlansCache(): void
+    public function getPromotionPlanById(int|string $id): ?PromotionPlan
     {
-        Cache::forget(self::CACHE_KEY_PROMOTION_PLANS);
+        return $this->promotionPlanService->getPromotionPlanById($id);
+    }
+
+    public function createPromotionPlan(array $data): PromotionPlan
+    {
+        return $this->promotionPlanService->createPromotionPlan($data);
+    }
+
+    public function updatePromotionPlan(int|string $id, array $data): bool
+    {
+        return $this->promotionPlanService->updatePromotionPlan($id, $data);
+    }
+
+    public function togglePromotionPlanVisibility(int|string $id): ?PromotionPlan
+    {
+        return $this->promotionPlanService->togglePromotionPlanVisibility($id);
+    }
+
+    public function deletePromotionPlan(int|string $id): bool
+    {
+        return $this->promotionPlanService->deletePromotionPlan($id);
+    }
+
+    public function invalidatePromotionPlansCache(array $context = []): void
+    {
+        $this->promotionPlanService->invalidatePromotionPlansCache($context);
+    }
+
+    public function recordHomeImpressions(Collection $listings, ?int $viewerId = null): void
+    {
+        $this->analyticsService->recordHomeImpressions($listings, $viewerId);
+    }
+
+    public function recordListingClick(Listing $listing, ?int $viewerId = null): void
+    {
+        $this->analyticsService->recordListingClick($listing, $viewerId);
+    }
+
+    public function getListingAnalytics(int|string $listingId, int $days = 7): array
+    {
+        return $this->analyticsService->getListingAnalytics($listingId, $days);
     }
 }

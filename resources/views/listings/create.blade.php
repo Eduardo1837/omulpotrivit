@@ -33,7 +33,7 @@
             <div id="create-listing-feedback" class="hidden mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm font-medium"></div>
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl border border-gray-200/80 p-6 md:p-8">
-                <form id="create-listing-form" action="{{ route('listings.store') }}" method="POST" class="space-y-6">
+                <form id="create-listing-form" action="{{ route('listings.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                     @csrf
 
                     <div>
@@ -89,12 +89,19 @@
                         </select>
                     </div>
 
-                    <div class="pt-2">
-                        <label class="inline-flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" id="is_featured" name="is_featured" value="1" {{ old('is_featured') ? 'checked' : '' }}
-                                   class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
-                            <span class="text-sm font-medium text-gray-700">Doresc să promovez acest anunț (Featured)</span>
-                        </label>
+                    <div>
+                        <label for="images" class="block text-sm font-bold text-gray-700 mb-1">Imagini Serviciu (opțional, max 8)</label>
+                        <input type="file"
+                               id="images"
+                               name="images[]"
+                               multiple
+                               accept="image/jpeg,image/png,image/webp"
+                               class="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                        <div id="images-preview" class="mt-3 grid grid-cols-3 sm:grid-cols-4 gap-3 hidden"></div>
+                    </div>
+
+                    <div class="rounded-lg bg-indigo-50/70 border border-indigo-200/70 px-4 py-3 text-xs text-indigo-800">
+                        După publicare, poți promova anunțul direct din secțiunea <a href="{{ route('listings.my') }}" class="font-bold underline">Anunțurile mele</a> folosind planul tău activ.
                     </div>
 
                     <div class="flex items-center justify-between pt-6 border-t border-gray-100">
@@ -117,6 +124,7 @@
     </div>
 
     @if(auth()->user()?->role !== 'admin')
+        <x-webp-converter-script />
         <script>
             document.addEventListener('DOMContentLoaded', async () => {
                 const form = document.getElementById('create-listing-form');
@@ -153,31 +161,53 @@
                     // Păstrează categoriile redate de server
                 }
 
+                const imagesInput = document.getElementById('images');
+                const imagesPreview = document.getElementById('images-preview');
+
+                if (imagesInput && imagesPreview) {
+                    imagesInput.addEventListener('change', () => {
+                        const files = Array.from(imagesInput.files || []);
+                        imagesPreview.innerHTML = '';
+                        imagesPreview.classList.toggle('hidden', files.length === 0);
+                        files.forEach((file) => {
+                            const url = URL.createObjectURL(file);
+                            const img = document.createElement('img');
+                            img.src = url;
+                            img.alt = file.name;
+                            img.className = 'w-full h-24 object-cover rounded-lg border border-gray-200';
+                            imagesPreview.appendChild(img);
+                        });
+                    });
+                }
+
                 if (form) {
                     form.addEventListener('submit', async (e) => {
                         e.preventDefault();
                         if (feedback) feedback.classList.add('hidden');
 
-                        const payload = {
-                            title: document.getElementById('title')?.value ?? '',
-                            description: document.getElementById('description')?.value ?? '',
-                            price: Number(document.getElementById('price')?.value ?? 0),
-                            priceType: document.getElementById('priceType')?.value ?? 'fix',
-                            city: document.getElementById('city')?.value ?? '',
-                            category_id: Number(categorySelect?.value ?? 0),
-                            is_featured: Boolean(document.getElementById('is_featured')?.checked),
-                        };
+                        const formData = new FormData();
+                        formData.append('title', document.getElementById('title')?.value ?? '');
+                        formData.append('description', document.getElementById('description')?.value ?? '');
+                        formData.append('price', document.getElementById('price')?.value ?? '0');
+                        formData.append('priceType', document.getElementById('priceType')?.value ?? 'fix');
+                        formData.append('city', document.getElementById('city')?.value ?? '');
+                        formData.append('category_id', categorySelect?.value ?? '');
+
+                        const selectedFiles = Array.from(imagesInput?.files || []);
+                        const webpFiles = await Promise.all(selectedFiles.map((file) => window.convertImageToWebp(file)));
+                        webpFiles.forEach((file) => {
+                            formData.append('images[]', file);
+                        });
 
                         try {
                             const response = await fetch('/api/listings', {
                                 method: 'POST',
                                 headers: {
-                                    'Content-Type': 'application/json',
                                     'Accept': 'application/json',
                                     'X-CSRF-TOKEN': csrfToken,
                                 },
                                 credentials: 'same-origin',
-                                body: JSON.stringify(payload),
+                                body: formData,
                             });
 
                             const data = await response.json();

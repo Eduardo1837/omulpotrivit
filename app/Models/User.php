@@ -56,4 +56,48 @@ class User extends Authenticatable
     {
         return $this->hasMany(Listing::class, 'provider_id');
     }
+
+    public function reviews()
+    {
+        return $this->hasMany(Review::class, 'author_id');
+    }
+
+    public function serviceRequests()
+    {
+        return $this->hasMany(ServiceRequest::class, 'requester_id');
+    }
+
+    public function offers()
+    {
+        return $this->hasMany(Offer::class, 'provider_id');
+    }
+
+    public function promotions()
+    {
+        return $this->hasMany(Promotion::class, 'user_id');
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(Payment::class, 'user_id');
+    }
+
+    public function statEvents()
+    {
+        return $this->hasMany(StatEvent::class, 'viewer_id');
+    }
+
+    public function appNotifications()
+    {
+        return $this->hasMany(AppNotification::class, 'user_id')->latest('id');
+    }
+
+    /**
+     * Override HasDatabaseNotifications::notifications() because the `notifications`
+     * table uses the custom AppNotification schema rather than Laravel's polymorphic schema.
+     */
+    public function notifications()
+    {
+        return $this->appNotifications();
+    }
 }

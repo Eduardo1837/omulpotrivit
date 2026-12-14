@@ -4,6 +4,7 @@ namespace App\Accessors;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 
 class UserAccessor
 {
@@ -12,7 +13,9 @@ class UserAccessor
      */
     public function getAllWithListings(): Collection
     {
-        return User::with('listings')->get();
+        return User::with([
+            'listings' => fn ($q) => $q->where('status', '!=', 'deleted'),
+        ])->get();
     }
 
     /**
@@ -70,6 +73,43 @@ class UserAccessor
     {
         $user = User::find($id);
         return $user ? $user->update($data) : false;
+    }
+
+    /**
+     * Actualizează profilul utilizatorului și resetează email_verified_at dacă email-ul s-a schimbat.
+     */
+    public function updateProfile(int|string $id, array $data): ?User
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return null;
+        }
+
+        $user->fill(Arr::only($data, ['name', 'email', 'phone', 'city', 'avatarUrl']));
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+        $user->save();
+
+        return $user;
+    }
+
+    /**
+     * Actualizează parola (și opțional remember_token) pentru un utilizator.
+     */
+    public function updatePassword(int|string $id, string $hashedPassword, ?string $rememberToken = null): bool
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return false;
+        }
+
+        $attributes = ['password' => $hashedPassword];
+        if ($rememberToken !== null) {
+            $attributes['remember_token'] = $rememberToken;
+        }
+
+        return (bool) $user->forceFill($attributes)->save();
     }
 
     /**

@@ -2,16 +2,15 @@
 
 namespace App\Listeners;
 
-use App\Accessors\AppNotificationAccessor;
 use App\Events\ListingPromoted;
+use App\Services\NotificationService;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class SendPromotionNotification
 {
-    /**
-     * Injectează accessor-ul pentru notificări.
-     */
     public function __construct(
-        private AppNotificationAccessor $notificationAccessor,
+        private NotificationService $notificationService,
     ) {}
 
     /**
@@ -19,13 +18,21 @@ class SendPromotionNotification
      */
     public function handle(ListingPromoted $event): void
     {
-        $planLabel = $event->plan ? " cu planul {$event->plan->name}" : '';
+        try {
+            $planLabel = $event->plan ? " cu planul {$event->plan->name}" : '';
 
-        $this->notificationAccessor->create([
-            'user_id' => $event->userId,
-            'kind' => 'listing_promoted',
-            'message' => "Anunțul \"{$event->listing->title}\" a fost promovat{$planLabel}.",
-            'isRead' => false,
-        ]);
+            $this->notificationService->createNotification(
+                $event->userId,
+                'listing_promoted',
+                "Anunțul \"{$event->listing->title}\" a fost promovat{$planLabel}."
+            );
+        } catch (Throwable $e) {
+            Log::error('SendPromotionNotification listener failed', [
+                'listing_id' => $event->listing->id,
+                'user_id' => $event->userId,
+                'plan_id' => $event->plan?->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

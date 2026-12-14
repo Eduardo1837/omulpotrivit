@@ -20,6 +20,12 @@ class Listing extends Model
         'is_featured'
     ];
 
+    protected $casts = [
+        'price' => 'decimal:2',
+        'views_count' => 'integer',
+        'is_featured' => 'boolean',
+    ];
+
    
     public function provider()
     {
@@ -40,5 +46,22 @@ class Listing extends Model
     public function reviews()
     {
         return $this->hasMany(Review::class, 'listing_id');
+    }
+
+    public function images()
+    {
+        return $this->hasMany(ListingImage::class, 'listing_id')
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    public function promotions()
+    {
+        return $this->hasMany(Promotion::class, 'listing_id');
+    }
+
+    public function statEvents()
+    {
+        return $this->hasMany(StatEvent::class, 'listing_id');
     }
 }

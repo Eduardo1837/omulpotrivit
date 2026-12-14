@@ -10,12 +10,14 @@
                 </p>
             </div>
 
-            <a href="{{ route('listings.create') }}" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-sm shadow-sm transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                </svg>
-                Publică Anunț Nou
-            </a>
+            @if(auth()->user()?->role !== 'admin')
+                <a href="{{ route('listings.create') }}" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-sm shadow-sm transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    Publică Anunț Nou
+                </a>
+            @endif
         </div>
     </x-slot>
 
@@ -23,17 +25,8 @@
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
             <!-- Flash Messages -->
-            @if(session('success'))
-                <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl shadow-sm text-sm">
-                    {{ session('success') }}
-                </div>
-            @endif
-
-            @if(session('error'))
-                <div class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl shadow-sm text-sm">
-                    {{ session('error') }}
-                </div>
-            @endif
+            <x-alert type="success" :message="session('success')" />
+            <x-alert type="error" :message="session('error')" />
 
             <!-- Dynamic API Feedback Banner -->
             <div id="api-feedback" class="hidden px-4 py-3 rounded-xl shadow-sm text-sm border"></div>
@@ -142,7 +135,8 @@
                                         type="button"
                                         title="Șterge permanent"
                                         aria-label="Șterge permanent"
-                                        onclick="openDeleteModal({{ $listing->id }}, '{{ addslashes($listing->title) }}')"
+                                        data-delete-listing-id="{{ $listing->id }}"
+                                        data-delete-listing-title="{{ $listing->title }}"
                                         class="inline-flex items-center justify-center w-8 h-8 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg transition">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
@@ -173,31 +167,60 @@
 
                                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                                     <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
-                                        <div class="text-xs text-gray-500 font-medium">Vizualizări totale</div>
-                                        <div class="text-2xl font-black text-indigo-600 mt-1">{{ $listing->views_count ?? 0 }}</div>
-                                        <div class="text-xs text-emerald-600 mt-1 font-semibold flex items-center gap-0.5">
-                                            ↑ +35% săptămâna aceasta
+                                        <div class="text-xs text-gray-500 font-medium">Afișări Pagina Principală</div>
+                                        <div id="stat-impressions-{{ $listing->id }}" class="text-2xl font-black text-indigo-600 mt-1">{{ ($isAdminPreview ?? false) ? '412' : '—' }}</div>
+                                        <div class="text-xs text-gray-400 mt-1">Apariții în Top 6 Home</div>
+                                    </div>
+
+                                    <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
+                                        <div class="text-xs text-gray-500 font-medium">Click-uri / Vizualizări</div>
+                                        <div id="stat-clicks-{{ $listing->id }}" class="text-2xl font-black text-emerald-600 mt-1">{{ $listing->views_count ?? 0 }}</div>
+                                        <div class="text-xs text-gray-400 mt-1">Accesări pagină detalii</div>
+                                    </div>
+
+                                    <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
+                                        <div class="text-xs text-gray-500 font-medium">Rată de Click (CTR)</div>
+                                        <div id="stat-ctr-{{ $listing->id }}" class="text-2xl font-black text-amber-500 mt-1">{{ ($isAdminPreview ?? false) ? '35.9%' : '—' }}</div>
+                                        <div class="text-xs text-gray-400 mt-1">Click-uri raportate la afișări</div>
+                                    </div>
+
+                                    <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
+                                        <div class="text-xs text-gray-500 font-medium">Poziție Medie Home</div>
+                                        <div id="stat-pos-{{ $listing->id }}" class="text-2xl font-black text-emerald-600 mt-1">{{ ($isAdminPreview ?? false) ? '#1.4' : '—' }}</div>
+                                        <div id="stat-plan-priority-{{ $listing->id }}" class="text-xs text-emerald-600 mt-1 font-semibold">Prioritate după plan</div>
+                                    </div>
+                                </div>
+
+                                <!-- Grafic Evoluție 7 Zile: Afișări Pagina Principală vs. Click-uri -->
+                                <div class="mt-4 bg-white p-5 rounded-xl border border-gray-200/80 shadow-xs">
+                                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                                        <div>
+                                            <h5 class="text-xs font-bold uppercase tracking-wider text-gray-700">Evoluție Ultimele 7 Zile (Afișări Home vs. Click-uri)</h5>
+                                            <p class="text-xs text-gray-400">Planurile mai scumpe au prioritate la afișarea pe prima pagină</p>
+                                        </div>
+                                        <div class="flex items-center gap-4 text-xs font-semibold">
+                                            <span class="inline-flex items-center gap-1.5 text-indigo-600">
+                                                <span class="w-3 h-3 rounded-sm bg-indigo-500 inline-block"></span> Afișări Pagina Principală
+                                            </span>
+                                            <span class="inline-flex items-center gap-1.5 text-emerald-600">
+                                                <span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> Click-uri pe Anunț
+                                            </span>
                                         </div>
                                     </div>
-
-                                    <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
-                                        <div class="text-xs text-gray-500 font-medium">Recenzii primite</div>
-                                        <div class="text-2xl font-black text-gray-800 mt-1">{{ $listing->reviews->count() }}</div>
-                                        <div class="text-xs text-gray-400 mt-1">de la clienți verificați</div>
-                                    </div>
-
-                                    <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
-                                        <div class="text-xs text-gray-500 font-medium">Rating Mediu</div>
-                                        <div class="text-2xl font-black text-amber-500 mt-1">
-                                            {{ $listing->reviews->avg('rating') ? number_format($listing->reviews->avg('rating'), 1) . ' ★' : '—' }}
-                                        </div>
-                                        <div class="text-xs text-gray-400 mt-1">Scor satisfacție</div>
-                                    </div>
-
-                                    <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
-                                        <div class="text-xs text-gray-500 font-medium">Poziționare Căutare</div>
-                                        <div class="text-2xl font-black text-emerald-600 mt-1">TOP 3</div>
-                                        <div class="text-xs text-emerald-600 mt-1 font-semibold">Prioritate maximă</div>
+                                    <div id="chart-container-{{ $listing->id }}" class="h-44 flex items-end justify-between gap-2 pt-6 px-2 border-b border-gray-100">
+                                        @if($isAdminPreview ?? false)
+                                            @foreach([['Z-6', 45, 16], ['Z-5', 58, 22], ['Z-4', 52, 18], ['Z-3', 70, 28], ['Z-2', 64, 24], ['Z-1', 80, 31], ['Azi', 75, 29]] as [$lbl, $impH, $clkH])
+                                                <div class="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                                                    <div class="w-full flex items-end justify-center gap-1 h-32">
+                                                        <div class="w-2.5 bg-indigo-500 rounded-t" style="height: {{ $impH }}%"></div>
+                                                        <div class="w-2.5 bg-emerald-500 rounded-t" style="height: {{ $clkH }}%"></div>
+                                                    </div>
+                                                    <span class="text-[10px] text-gray-400">{{ $lbl }}</span>
+                                                </div>
+                                            @endforeach
+                                        @else
+                                            <div class="w-full text-center text-xs text-gray-400 py-12">Se încarcă graficul...</div>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -282,51 +305,15 @@
     </div>
 
     <!-- Jira-style Permanent Delete Confirmation Modal -->
-    <div id="deleteListingModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-gray-200">
-            <h3 class="text-lg font-bold text-gray-900 mb-2">Confirm Permanent Deletion</h3>
-            <p class="text-sm text-gray-600 mb-4">
-                You are about to permanently delete <span id="deleteListingTitle" class="font-semibold text-gray-900"></span>.
-                This action cannot be undone. Type <code class="px-1.5 py-0.5 bg-gray-100 text-rose-600 rounded font-bold">delete</code> to confirm.
-            </p>
-            <form id="deleteListingForm" onsubmit="submitDeleteListing(event)">
-                <input type="text"
-                       id="confirmDeleteInput"
-                       name="confirm_delete"
-                       autocomplete="off"
-                       placeholder="Type delete"
-                       oninput="document.getElementById('confirmDeleteSubmit').disabled = this.value.trim() !== 'delete';"
-                       class="w-full border-gray-300 rounded-lg shadow-sm focus:border-rose-500 focus:ring-rose-500 text-sm mb-4">
-                <div class="flex justify-end gap-2">
-                    <button type="button"
-                            onclick="closeDeleteModal()"
-                            class="px-4 py-2 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition">
-                        Cancel
-                    </button>
-                    <button type="submit"
-                            id="confirmDeleteSubmit"
-                            disabled
-                            class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition">
-                        Delete
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <x-confirm-delete-modal mode="api" />
 
     <script>
         let selectedPlanId = @json($activePlanId ?? null);
         let loadedPlans = @json($promotionPlans ?? []);
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const csrfToken = window.OmulPotrivit?.getCsrfToken() ?? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
 
         function showApiFeedback(message, isError = false) {
-            const banner = document.getElementById('api-feedback');
-            if (!banner) return;
-            banner.textContent = message;
-            banner.className = isError
-                ? 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-rose-50 border-rose-200 text-rose-800'
-                : 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-emerald-50 border-emerald-200 text-emerald-800';
-            banner.classList.remove('hidden');
+            window.OmulPotrivit?.showFeedback('api-feedback', message, isError);
         }
 
         function updateQuotasUI(quotas) {
@@ -444,8 +431,16 @@
                     return;
                 }
 
-                syncListingPromotionUI(listingId, Boolean(data.listing?.este_promovat), data.listing?.status);
-                await refreshUserQuotas();
+                const isNowFeatured = Boolean(data.listing?.este_promovat);
+                syncListingPromotionUI(listingId, isNowFeatured, data.listing?.status);
+                if (isNowFeatured) {
+                    loadListingAnalytics(listingId);
+                }
+                if (data.quotas) {
+                    updateQuotasUI(data.quotas);
+                } else {
+                    await refreshUserQuotas();
+                }
                 window.dispatchEvent(new CustomEvent('notifications-updated'));
                 showApiFeedback(data.message || 'Anunțul a fost promovat!');
             } catch (error) {
@@ -478,8 +473,16 @@
                     return;
                 }
 
-                syncListingPromotionUI(listingId, Boolean(data.listing?.este_promovat), data.listing?.status);
-                await refreshUserQuotas();
+                const isNowFeatured = Boolean(data.listing?.este_promovat);
+                syncListingPromotionUI(listingId, isNowFeatured, data.listing?.status);
+                if (isNowFeatured) {
+                    loadListingAnalytics(listingId);
+                }
+                if (data.quotas) {
+                    updateQuotasUI(data.quotas);
+                } else {
+                    await refreshUserQuotas();
+                }
                 showApiFeedback(data.message || 'Promovarea a fost anulată.');
             } catch (error) {
                 showApiFeedback('Eroare de rețea la anularea promovării.', true);
@@ -594,5 +597,90 @@
                 showApiFeedback('Eroare de rețea la ștergerea anunțului.', true);
             }
         }
+
+        async function loadListingAnalytics(listingId) {
+            const chartEl = document.getElementById(`chart-container-${listingId}`);
+            if (!chartEl) return;
+
+            try {
+                const response = await fetch(`/api/listings/${listingId}/analytics`, {
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin',
+                });
+
+                if (!response.ok) {
+                    chartEl.innerHTML = '<div class="w-full text-center text-xs text-gray-400 py-12">Statisticile nu sunt disponibile momentan.</div>';
+                    return;
+                }
+
+                const data = await response.json();
+
+                const impEl = document.getElementById(`stat-impressions-${listingId}`);
+                const clicksEl = document.getElementById(`stat-clicks-${listingId}`);
+                const ctrEl = document.getElementById(`stat-ctr-${listingId}`);
+                const posEl = document.getElementById(`stat-pos-${listingId}`);
+                const planEl = document.getElementById(`stat-plan-priority-${listingId}`);
+
+                if (impEl) impEl.textContent = data.total_home_impressions ?? 0;
+                if (clicksEl) clicksEl.textContent = data.total_clicks ?? 0;
+                if (ctrEl) ctrEl.textContent = `${data.ctr_percent ?? 0}%`;
+                if (posEl) posEl.textContent = data.avg_home_position ? `#${data.avg_home_position}` : '—';
+                if (planEl && data.plan_name) {
+                    planEl.textContent = `Plan ${data.plan_name} (${Number(data.plan_price ?? 0).toFixed(0)} RON)`;
+                }
+
+                const series = Array.isArray(data.daily_series) ? data.daily_series : [];
+                const maxVal = Math.max(
+                    1,
+                    ...series.map(d => Math.max(Number(d.home_impressions || 0), Number(d.clicks || 0)))
+                );
+
+                chartEl.innerHTML = series.map(day => {
+                    const imp = Number(day.home_impressions || 0);
+                    const clk = Number(day.clicks || 0);
+                    const impHeight = Math.max(4, Math.round((imp / maxVal) * 110));
+                    const clkHeight = Math.max(4, Math.round((clk / maxVal) * 110));
+
+                    const safeLabel = window.OmulPotrivit.escapeHtml(day.label);
+
+                    return `
+                        <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0">
+                            <div class="flex items-end justify-center gap-1 w-full h-32">
+                                <div class="flex flex-col items-center justify-end">
+                                    <span class="text-[10px] font-bold text-indigo-600 mb-0.5">${imp}</span>
+                                    <div class="w-3 sm:w-4 bg-indigo-500 rounded-t transition-all" style="height: ${impHeight}px" title="Afișări: ${imp}"></div>
+                                </div>
+                                <div class="flex flex-col items-center justify-end">
+                                    <span class="text-[10px] font-bold text-emerald-600 mb-0.5">${clk}</span>
+                                    <div class="w-3 sm:w-4 bg-emerald-500 rounded-t transition-all" style="height: ${clkHeight}px" title="Click-uri: ${clk}"></div>
+                                </div>
+                            </div>
+                            <span class="text-[10px] text-gray-500 mt-1.5 truncate w-full text-center">${safeLabel}</span>
+                        </div>
+                    `;
+                }).join('');
+            } catch (error) {
+                chartEl.innerHTML = '<div class="w-full text-center text-xs text-rose-400 py-12">Eroare la încărcarea graficului.</div>';
+            }
+        }
+
+        document.addEventListener('click', (event) => {
+            const btn = event.target.closest('[data-delete-listing-id]');
+            if (!btn) return;
+            openDeleteModal(
+                Number(btn.getAttribute('data-delete-listing-id')),
+                btn.getAttribute('data-delete-listing-title') || ''
+            );
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            @if(!($isAdminPreview ?? false))
+                @foreach($listings as $listing)
+                    @if($listing->is_featured)
+                        loadListingAnalytics({{ $listing->id }});
+                    @endif
+                @endforeach
+            @endif
+        });
     </script>
 </x-app-layout>

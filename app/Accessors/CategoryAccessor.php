@@ -8,11 +8,13 @@ use Illuminate\Database\Eloquent\Collection;
 class CategoryAccessor
 {
     /**
-     * Returnează toate categoriile împreună cu listările asociate (Eager Loading).
+     * Returnează toate categoriile cu părintele și numărul de listări neșterse.
      */
     public function getAll(): Collection
     {
-        return Category::with('listings')->get();
+        return Category::with('parent')
+            ->withCount(['listings' => fn ($q) => $q->where('status', '!=', 'deleted')])
+            ->get();
     }
 
     /**
@@ -24,11 +26,11 @@ class CategoryAccessor
     }
 
     /**
-     * Găsește o categorie după ID împreună cu listările asociate.
+     * Găsește o categorie după ID împreună cu listările neșterse asociate.
      */
     public function getById(int|string $id): ?Category
     {
-        return Category::with('listings')->find($id);
+        return Category::with(['parent', 'listings' => fn ($q) => $q->where('status', '!=', 'deleted')])->find($id);
     }
 
     /**
@@ -46,6 +48,21 @@ class CategoryAccessor
     {
         $category = Category::find($id);
         return $category ? $category->update($data) : false;
+    }
+
+    public function hasAnyListings(int|string $id): bool
+    {
+        $category = Category::find($id);
+        return $category ? $category->listings()->exists() : false;
+    }
+
+    /**
+     * Verifică dacă există cereri de servicii asociate categoriei.
+     */
+    public function hasServiceRequests(int|string $id): bool
+    {
+        $category = Category::find($id);
+        return $category ? $category->hasMany(\App\Models\ServiceRequest::class, 'category_id')->exists() : false;
     }
 
     /**

@@ -45,6 +45,16 @@ class ReviewAccessor
     }
 
     /**
+     * Verifică direct în DB dacă utilizatorul a lăsat deja o recenzie pentru anunț.
+     */
+    public function existsByListingAndAuthor(int|string $listingId, int|string $authorId): bool
+    {
+        return Review::where('listing_id', $listingId)
+            ->where('author_id', $authorId)
+            ->exists();
+    }
+
+    /**
      * Creează o recenzie nouă.
      */
     public function create(array $data): Review

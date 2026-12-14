@@ -7,6 +7,8 @@ use App\Models\Listing;
 use App\Models\PromotionPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class UserPlansApiTest extends TestCase
@@ -143,7 +145,45 @@ class UserPlansApiTest extends TestCase
             ->deleteJson("/api/listings/{$listing->id}", ['confirm_delete' => 'delete'])
             ->assertStatus(200);
 
-        $this->assertDatabaseMissing('listings', ['id' => $listing->id]);
+        $this->assertDatabaseHas('listings', [
+            'id' => $listing->id,
+            'status' => 'deleted',
+            'is_featured' => 0,
+        ]);
+    }
+
+    public function test_non_admin_cannot_bypass_free_quota_or_self_promote_via_is_featured(): void
+    {
+        $owner = User::factory()->create(['role' => 'user']);
+        $category = Category::create(['name' => 'IT', 'description' => 'Servicii IT']);
+
+        $firstResponse = $this->actingAs($owner)->postJson('/api/listings', [
+            'title' => 'Primul Anunț',
+            'description' => 'Descriere',
+            'price' => 100,
+            'priceType' => 'fix',
+            'city' => 'Suceava',
+            'category_id' => $category->id,
+            'is_featured' => true,
+        ])->assertStatus(201)
+            ->assertJsonPath('este_promovat', false);
+
+        $firstId = $firstResponse->json('id');
+
+        $this->actingAs($owner)->putJson("/api/listings/{$firstId}", [
+            'is_featured' => true,
+        ])->assertStatus(200)
+            ->assertJsonPath('este_promovat', false);
+
+        $this->actingAs($owner)->postJson('/api/listings', [
+            'title' => 'Al Doilea Anunț',
+            'description' => 'Încercare bypass cotă gratuită',
+            'price' => 120,
+            'priceType' => 'fix',
+            'city' => 'Suceava',
+            'category_id' => $category->id,
+            'is_featured' => true,
+        ])->assertStatus(403);
     }
 
     public function test_my_listings_page_renders_api_controls_and_quotas_without_plans_grid(): void
@@ -359,6 +399,158 @@ class UserPlansApiTest extends TestCase
             'listing_id' => $listing->id,
             'author_id' => $owner->id,
         ]);
+    }
+
+    public function test_admin_soft_deleted_plan_appears_at_bottom_marked_as_deleted(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $deletedPlan = PromotionPlan::create([
+            'name' => 'Cheap Old Plan',
+            'price' => 5,
+            'currency' => 'RON',
+            'durationDays' => 7,
+            'maxItems' => 1,
+        ]);
+
+        $activePlan = PromotionPlan::create([
+            'name' => 'Business 30 Days',
+            'price' => 79,
+            'currency' => 'RON',
+            'durationDays' => 30,
+            'maxItems' => null,
+        ]);
+
+        $this->actingAs($admin)
+            ->delete("/admin/plans/{$deletedPlan->id}")
+            ->assertRedirect(route('admin.plans.index'));
+
+        $this->assertDatabaseHas('promotion_plans', [
+            'id' => $deletedPlan->id,
+            'is_deleted' => 1,
+        ]);
+
+        // Public API excludes the soft-deleted plan
+        $this->getJson('/api/plans')
+            ->assertStatus(200)
+            ->assertJsonCount(1)
+            ->assertJsonMissing(['name' => 'Cheap Old Plan']);
+
+        // Admin table renders active plan and excludes soft-deleted plan
+        $response = $this->actingAs($admin)->get('/admin/plans');
+        $response->assertStatus(200)
+            ->assertSee('Business 30 Days')
+            ->assertDontSee('Istoric Planuri Șterse')
+            ->assertDontSee('Cheap Old Plan');
+
+        // Admin can create and update a plan with description
+        $this->actingAs($admin)
+            ->post('/admin/plans', [
+                'name' => 'Gold 14 Days',
+                'description' => 'Descriere plan Gold',
+                'price' => 49,
+                'currency' => 'RON',
+                'durationDays' => 14,
+                'maxItems' => 10,
+            ])
+            ->assertRedirect(route('admin.plans.index'));
+
+        $goldPlan = PromotionPlan::where('name', 'Gold 14 Days')->firstOrFail();
+        $this->assertSame('Descriere plan Gold', $goldPlan->description);
+
+        $this->actingAs($admin)
+            ->put("/admin/plans/{$goldPlan->id}", [
+                'name' => 'Gold 14 Days',
+                'description' => 'Descriere actualizată Gold',
+                'price' => 49,
+                'currency' => 'RON',
+                'durationDays' => 14,
+                'maxItems' => 10,
+            ])
+            ->assertRedirect(route('admin.plans.index'));
+
+        $this->assertDatabaseHas('promotion_plans', [
+            'id' => $goldPlan->id,
+            'description' => 'Descriere actualizată Gold',
+        ]);
+    }
+
+    public function test_listing_details_shows_provider_name_and_contact_info(): void
+    {
+        $viewer = User::factory()->create(['role' => 'user']);
+        $provider = User::factory()->create([
+            'role' => 'user',
+            'name' => 'Ion Meseriașu',
+            'phone' => '0744123456',
+            'email' => 'ion.meseriasu@example.com',
+        ]);
+        $category = Category::create(['name' => 'Instalații', 'description' => 'Instalații']);
+
+        $listing = Listing::create([
+            'provider_id' => $provider->id,
+            'category_id' => $category->id,
+            'title' => 'Reparații Sanitare',
+            'description' => 'Intervenții rapide',
+            'price' => 120,
+            'priceType' => 'fix',
+            'city' => 'Suceava',
+            'status' => 'activ',
+            'is_featured' => false,
+        ]);
+
+        $this->actingAs($viewer)
+            ->get("/listings/{$listing->id}")
+            ->assertStatus(200)
+            ->assertSee('Ion Meseriașu')
+            ->assertSee('0744123456')
+            ->assertSee('ion.meseriasu@example.com')
+            ->assertSee('Contact Furnizor');
+    }
+
+    public function test_listing_supports_multiple_image_uploads_and_deletion(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create(['role' => 'user']);
+        $category = Category::create(['name' => 'Design', 'description' => 'Design services']);
+
+        $tinyPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+
+        $response = $this->actingAs($user)
+            ->post('/api/listings', [
+                'title' => 'Design Logo & Branding',
+                'description' => 'Pachet complet de identitate vizuală',
+                'price' => 300,
+                'priceType' => 'fix',
+                'city' => 'Cluj-Napoca',
+                'category_id' => $category->id,
+                'images' => [
+                    UploadedFile::fake()->createWithContent('cover.png', $tinyPng),
+                    UploadedFile::fake()->createWithContent('sample.png', $tinyPng),
+                ],
+            ], ['Accept' => 'application/json']);
+
+        $response->assertStatus(201)
+            ->assertJsonCount(2, 'images');
+
+        $listingId = $response->json('id');
+        $firstImageId = $response->json('images.0.id');
+        $firstImageUrl = $response->json('images.0.url');
+
+        $this->assertDatabaseCount('listing_images', 2);
+
+        // Details page renders the gallery image
+        $this->actingAs($user)
+            ->get("/listings/{$listingId}")
+            ->assertStatus(200)
+            ->assertSee($firstImageUrl, false);
+
+        // Owner can delete an image from the gallery
+        $this->actingAs($user)
+            ->deleteJson("/api/listings/{$listingId}/images/{$firstImageId}")
+            ->assertStatus(200);
+
+        $this->assertDatabaseCount('listing_images', 1);
     }
 
     public function test_promotion_is_blocked_when_plan_max_items_limit_is_reached(): void

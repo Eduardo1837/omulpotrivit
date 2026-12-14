@@ -178,6 +178,43 @@ class AdminCrudTest extends TestCase
             ])
             ->assertRedirect(route('admin.listings.index'));
 
-        $this->assertDatabaseMissing('listings', ['id' => $listing->id]);
+        $this->assertDatabaseHas('listings', [
+            'id' => $listing->id,
+            'status' => 'deleted',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.listings.index'))
+            ->assertOk()
+            ->assertDontSee('Istoric Anunțuri Șterse')
+            ->assertDontSee('Admin Updated Listing');
+    }
+
+    public function test_admin_can_toggle_another_users_listing_status(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $provider = User::factory()->create(['role' => 'user']);
+        $category = Category::create(['name' => 'Design', 'description' => 'UI/UX']);
+
+        $listing = Listing::create([
+            'title' => 'User Listing To Toggle',
+            'description' => 'Service description',
+            'price' => 180,
+            'priceType' => 'fix',
+            'city' => 'Suceava',
+            'category_id' => $category->id,
+            'provider_id' => $provider->id,
+            'status' => 'activ',
+            'is_featured' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.listings.toggle-status', $listing->id))
+            ->assertRedirect(route('admin.listings.index'));
+
+        $this->assertDatabaseHas('listings', [
+            'id' => $listing->id,
+            'status' => 'inactiv',
+        ]);
     }
 }

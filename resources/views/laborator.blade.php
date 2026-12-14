@@ -1,38 +1,46 @@
-<!DOCTYPE html>
-<html lang="ro">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Test Baza de Date - Laborator</title>
-    <style>
-        body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f9; }
-        .card { background: white; padding: 15px; margin-bottom: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        h1, h2 { color: #333; }
-        .badge { background: #007bff; color: white; padding: 3px 8px; border-radius: 12px; font-size: 12px; }
-    </style>
-</head>
-<body>
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+            {{ __('Test Baza de Date - Laborator') }}
+        </h2>
+    </x-slot>
 
-   <h2>EAGER LOADING (with listings preîncărcate):</h2>
-@foreach($categoriesEager as $cat)
-    <div class="card">
-        <strong>{{ $cat->name }}</strong> — {{ $cat->listings->count() }} anunțuri
-        {{-- listings deja în memorie, 0 query-uri noi --}}
+    <div class="py-10">
+        <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-8">
+            <section>
+                <h3 class="text-lg font-bold text-gray-800 mb-3">EAGER LOADING (with listings preîncărcate)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    @foreach($categoriesEager as $cat)
+                        <div class="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 flex items-center justify-between">
+                            <span class="font-semibold text-gray-900">{{ $cat->name }}</span>
+                            <x-badge variant="indigo">{{ $cat->listings->count() }} anunțuri</x-badge>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section>
+                <h3 class="text-lg font-bold text-gray-800 mb-3">LAZY LOADING (listings încărcate la acces)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    @foreach($categoriesLazy as $cat)
+                        <div class="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 flex items-center justify-between">
+                            <span class="font-semibold text-gray-900">{{ $cat->name }}</span>
+                            <x-badge variant="gray">{{ $cat->listings->count() }} anunțuri</x-badge>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section>
+                <h3 class="text-lg font-bold text-gray-800 mb-3">Anunțuri din categoria ID=1 (via ListingService)</h3>
+                <div class="space-y-2">
+                    @foreach($listingsFromCategory as $listing)
+                        <div class="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 text-sm text-gray-800">
+                            {{ $listing->title }}
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        </div>
     </div>
-@endforeach
-
-<h2>LAZY LOADING (listings încărcate la acces):</h2>
-@foreach($categoriesLazy as $cat)
-    <div class="card">
-        <strong>{{ $cat->name }}</strong> — {{ $cat->listings->count() }} anunțuri
-        {{-- fiecare ->listings face un query nou în baza de date --}}
-    </div>
-@endforeach
-
-<h2>Anunțuri din categoria ID=1 (via ListingAccessor):</h2>
-@foreach($listingsFromCategory as $listing)
-    <div class="card">{{ $listing->title }}</div>
-@endforeach
-
-</body>
-</html>
+</x-app-layout>

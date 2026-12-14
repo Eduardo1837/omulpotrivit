@@ -13,6 +13,10 @@ class AppNotification extends Model
         'user_id', 'kind', 'message', 'isRead'
     ];
 
+    protected $casts = [
+        'isRead' => 'boolean',
+    ];
+
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');

@@ -76,7 +76,8 @@
             const form = document.getElementById('create-review-form');
             const listingSelect = document.getElementById('listing_id');
             const feedback = document.getElementById('create-review-feedback');
-            const csrfToken = '{{ csrf_token() }}';
+            const currentUserId = {{ auth()->check() ? (int) auth()->id() : 'null' }};
+            const csrfToken = window.OmulPotrivit?.getCsrfToken() || '{{ csrf_token() }}';
 
             const showError = (message) => {
                 if (!feedback) return;
@@ -93,15 +94,17 @@
                     const listings = await res.json();
                     const selected = listingSelect.value;
                     listingSelect.innerHTML = '<option value="">-- Alege un anunț --</option>';
-                    listings.forEach((item) => {
-                        const opt = document.createElement('option');
-                        opt.value = item.id;
-                        opt.textContent = item.titlu;
-                        if (String(item.id) === String(selected)) {
-                            opt.selected = true;
-                        }
-                        listingSelect.appendChild(opt);
-                    });
+                    listings
+                        .filter((item) => currentUserId === null || Number(item.provider_id) !== currentUserId)
+                        .forEach((item) => {
+                            const opt = document.createElement('option');
+                            opt.value = item.id;
+                            opt.textContent = item.titlu;
+                            if (String(item.id) === String(selected)) {
+                                opt.selected = true;
+                            }
+                            listingSelect.appendChild(opt);
+                        });
                 }
             } catch (e) {
                 // Păstrează opțiunile redate de server
@@ -136,7 +139,7 @@
                             }),
                         });
 
-                        const data = await response.json();
+                        const data = await response.json().catch(() => ({}));
                         if (!response.ok) {
                             const errorsList = data.errors ? Object.values(data.errors).flat().join(' ') : '';
                             showError(errorsList || data.message || 'Eroare la salvarea recenziei.');

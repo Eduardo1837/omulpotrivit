@@ -19,17 +19,8 @@
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <x-admin-nav :breadcrumbs="['Categorii' => null]" />
 
-            @if(session('success'))
-                <div class="mb-6 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">
-                    {{ session('success') }}
-                </div>
-            @endif
-
-            @if(session('error'))
-                <div class="mb-6 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
-                    {{ session('error') }}
-                </div>
-            @endif
+            <x-alert type="success" :message="session('success')" />
+            <x-alert type="error" :message="session('error')" />
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl border border-gray-200/80 p-6 overflow-x-auto">
                 <table class="min-w-full text-left border-collapse">
@@ -52,7 +43,7 @@
                                 <td class="py-3 px-4 text-sm text-gray-600">{{ $category->parent?->name ?? '-' }}</td>
                                 <td class="py-3 px-4">
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-gray-100 text-gray-800">
-                                        {{ $category->listings->count() }}
+                                        {{ $category->listings_count ?? $category->listings->count() }}
                                     </span>
                                 </td>
                                 <td class="py-3 px-4">

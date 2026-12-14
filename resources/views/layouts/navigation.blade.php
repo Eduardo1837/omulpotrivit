@@ -24,9 +24,11 @@
                         {{ __('Anunțurile mele') }}
                     </x-nav-link>
 
-                    <x-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
-                        + {{ __('Publică Anunț') }}
-                    </x-nav-link>
+                    @if(Auth::user()?->role !== 'admin')
+                        <x-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
+                            + {{ __('Publică Anunț') }}
+                        </x-nav-link>
+                    @endif
 
                     @if(Auth::user()?->role === 'admin')
                         <x-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.*')" class="text-indigo-600 font-semibold">
@@ -41,7 +43,7 @@
 
             <!-- Notifications Bell & Settings Dropdown -->
             <div class="hidden sm:flex sm:items-center sm:ms-6 gap-3">
-                <div x-data="notificationsBell()" x-init="init()" @click.outside="openBell = false" class="relative">
+                <div x-data="notificationsBell({{ Auth::id() ?? 'null' }})" @click.outside="openBell = false" class="relative">
                     <button type="button"
                             @click="toggleBell()"
                             aria-label="Notificări"
@@ -188,9 +190,11 @@
                 {{ __('Anunțurile mele') }}
             </x-responsive-nav-link>
 
-            <x-responsive-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
-                + {{ __('Publică Anunț') }}
-            </x-responsive-nav-link>
+            @if(Auth::user()?->role !== 'admin')
+                <x-responsive-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
+                    + {{ __('Publică Anunț') }}
+                </x-responsive-nav-link>
+            @endif
 
             @if(Auth::user()?->role === 'admin')
                 <x-responsive-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.*')" class="text-indigo-600 font-semibold bg-indigo-50/50">
@@ -207,7 +211,7 @@
                     <div class="font-medium text-sm text-gray-500">{{ Auth::user()->email }}</div>
                 </div>
                 @if(Auth::user()?->role !== 'admin')
-                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold {{ ($currentUserPlan && (float) $currentUserPlan->price > 0) ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-gray-100 text-gray-600 border border-gray-200' }}">
+                    <span id="mobile-plan-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold {{ ($currentUserPlan && (float) $currentUserPlan->price > 0) ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-gray-100 text-gray-600 border border-gray-200' }}">
                         {{ ($currentUserPlan && (float) $currentUserPlan->price > 0) ? '★ ' : '' }}{{ $currentUserPlan?->name ?? 'Gratuit' }}
                     </span>
                 @endif
@@ -236,123 +240,6 @@
         </div>
     </div>
 </nav>
-
-<script>
-    function notificationsBell() {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-
-        return {
-            openBell: false,
-            loading: false,
-            hasLoaded: false,
-            notifications: [],
-            unreadCount: 0,
-            pollTimer: null,
-
-            init() {
-                this.fetchNotifications();
-                window.addEventListener('notifications-updated', () => this.fetchNotifications());
-                window.addEventListener('focus', () => this.fetchNotifications());
-                document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible') {
-                        this.fetchNotifications();
-                    }
-                });
-                if (this.pollTimer) {
-                    clearInterval(this.pollTimer);
-                }
-                this.pollTimer = setInterval(() => {
-                    if (document.visibilityState === 'visible') {
-                        this.fetchNotifications();
-                    }
-                }, 2000);
-            },
-
-            async toggleBell() {
-                this.openBell = !this.openBell;
-                if (!this.openBell) return;
-
-                await this.fetchNotifications();
-                if (this.unreadCount > 0) {
-                    await this.markAllRead();
-                }
-            },
-
-            async fetchNotifications() {
-                if (!this.hasLoaded) {
-                    this.loading = true;
-                }
-                try {
-                    const response = await fetch('/api/notifications', {
-                        headers: {
-                            'Accept': 'application/json',
-                            'Cache-Control': 'no-cache',
-                        },
-                        cache: 'no-store',
-                        credentials: 'same-origin',
-                    });
-                    if (!response.ok) return;
-                    const data = await response.json();
-                    this.notifications = data.notifications || [];
-                    this.unreadCount = Number(data.unread_count || 0);
-                    this.hasLoaded = true;
-                } catch (e) {
-                    // ignore transient network errors in header poll
-                } finally {
-                    this.loading = false;
-                }
-            },
-
-            async markRead(id) {
-                const response = await fetch(`/api/notifications/${id}/read`, {
-                    method: 'PATCH',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                    },
-                    credentials: 'same-origin',
-                });
-                if (response.ok) {
-                    await this.fetchNotifications();
-                }
-            },
-
-            async markAllRead() {
-                const response = await fetch('/api/notifications/read-all', {
-                    method: 'PATCH',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                    },
-                    credentials: 'same-origin',
-                });
-                if (response.ok) {
-                    await this.fetchNotifications();
-                }
-            },
-
-            async deleteAllNotifications() {
-                const response = await fetch('/api/notifications', {
-                    method: 'DELETE',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                    },
-                    credentials: 'same-origin',
-                });
-                if (response.ok) {
-                    this.notifications = [];
-                    this.unreadCount = 0;
-                }
-            },
-
-            formatDate(value) {
-                if (!value) return '';
-                return new Date(value).toLocaleString('ro-RO', { dateStyle: 'short', timeStyle: 'short' });
-            },
-        };
-    }
-</script>
 
 @if(Auth::user()?->role === 'admin' && !request()->routeIs('admin.*'))
     <div class="bg-indigo-50 border-b border-indigo-200 text-indigo-800 text-xs sm:text-sm">

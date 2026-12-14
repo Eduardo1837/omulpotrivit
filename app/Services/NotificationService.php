@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Accessors\AppNotificationAccessor;
+use App\Events\NotificationCreated;
+use App\Models\AppNotification;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -18,6 +20,39 @@ class NotificationService
     public function getUserNotifications(int|string $userId): Collection
     {
         return $this->notificationAccessor->getByUserId($userId);
+    }
+
+    /**
+     * Returnează numărul total de notificări necitite ale utilizatorului.
+     */
+    public function countUnread(int|string $userId): int
+    {
+        return $this->notificationAccessor->countUnreadByUserId($userId);
+    }
+
+    /**
+     * Creează o notificare și o transmite în timp real fără a bloca fluxul dacă broadcaster-ul este indisponibil.
+     */
+    public function createNotification(int|string $userId, string $kind, string $message): AppNotification
+    {
+        $notification = $this->notificationAccessor->create([
+            'user_id' => $userId,
+            'kind' => $kind,
+            'message' => $message,
+            'isRead' => false,
+        ]);
+
+        try {
+            NotificationCreated::dispatch($notification);
+        } catch (\Throwable $e) {
+            Log::warning('Notification broadcast failed', [
+                'notification_id' => $notification->id,
+                'user_id' => $userId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $notification;
     }
 
     /**

@@ -6,21 +6,22 @@ use App\Models\Payment;
 use App\Models\Promotion;
 use App\Models\PromotionPlan;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 class PromotionPlanAccessor
 {
     /**
-     * Returnează planurile de promovare ordonate după preț (excluzând cele șterse logic; implicit doar cele vizibile).
+     * Returnează planurile de promovare neșterse ordonate după preț.
      */
     public function getAll(bool $visibleOnly = true): Collection
     {
-        $query = PromotionPlan::where('is_deleted', false)->orderBy('price');
+        $query = PromotionPlan::where('is_deleted', false);
 
         if ($visibleOnly) {
             $query->where('is_hidden', false);
         }
 
-        return $query->get();
+        return $query->orderBy('price')->get();
     }
 
     /**
@@ -32,6 +33,14 @@ class PromotionPlanAccessor
     }
 
     /**
+     * Găsește un plan de promovare după ID, inclusiv dacă a fost șters logic (pentru abonamente active existente).
+     */
+    public function getByIdIncludingDeleted(int|string $id): ?PromotionPlan
+    {
+        return PromotionPlan::find($id);
+    }
+
+    /**
      * Creează un plan de promovare nou.
      */
     public function create(array $data): PromotionPlan
@@ -40,11 +49,11 @@ class PromotionPlanAccessor
     }
 
     /**
-     * Actualizează un plan de promovare existent.
+     * Actualizează un plan de promovare existent (excluzând cele șterse logic).
      */
     public function update(int|string $id, array $data): bool
     {
-        $plan = PromotionPlan::find($id);
+        $plan = PromotionPlan::where('is_deleted', false)->find($id);
         return $plan ? $plan->update($data) : false;
     }
 
@@ -58,11 +67,11 @@ class PromotionPlanAccessor
     }
 
     /**
-     * Comută vizibilitatea (is_hidden) a unui plan de promovare.
+     * Comută vizibilitatea (is_hidden) a unui plan de promovare (excluzând cele șterse logic).
      */
     public function toggleHidden(int|string $id): ?PromotionPlan
     {
-        $plan = PromotionPlan::find($id);
+        $plan = PromotionPlan::where('is_deleted', false)->find($id);
         if (!$plan) {
             return null;
         }
@@ -73,50 +82,12 @@ class PromotionPlanAccessor
     }
 
     /**
-     * Verifică dacă planul are promovări asociate.
-     */
-    public function hasPromotions(int|string $id): bool
-    {
-        $plan = PromotionPlan::find($id);
-
-        return $plan ? $plan->promotions()->exists() : false;
-    }
-
-    /**
      * Înregistrează o promovare activă pentru utilizator și anunț, închizând promovările anterioare
      * și salvând tranzacția în payments pentru planurile plătite.
      */
     public function recordUserPromotion(int $userId, int|string $listingId, PromotionPlan $plan): Promotion
     {
-        Promotion::where('listing_id', $listingId)
-            ->where('status', 'ACTIVE')
-            ->update([
-                'status' => 'REPLACED',
-                'endsAt' => now(),
-            ]);
-
-        $promotion = Promotion::create([
-            'plan_id' => $plan->id,
-            'user_id' => $userId,
-            'listing_id' => $listingId,
-            'startsAt' => now(),
-            'endsAt' => $plan->durationDays > 0 ? now()->addDays($plan->durationDays) : null,
-            'status' => 'ACTIVE',
-        ]);
-
-        if ((float) $plan->price > 0) {
-            Payment::create([
-                'user_id' => $userId,
-                'promotion_id' => $promotion->id,
-                'amount' => $plan->price,
-                'currency' => $plan->currency ?? 'RON',
-                'method' => 'card',
-                'status' => 'COMPLETED',
-                'paidAt' => now(),
-            ]);
-        }
-
-        return $promotion;
+        return $this->activatePromotion($userId, $plan, $listingId, 'card');
     }
 
     /**
@@ -136,47 +107,66 @@ class PromotionPlanAccessor
      */
     public function setUserPlan(int $userId, PromotionPlan $plan, string $paymentMethod = 'card'): Promotion
     {
-        Promotion::where('user_id', $userId)
-            ->whereNull('listing_id')
-            ->where('status', 'ACTIVE')
-            ->update([
-                'status' => 'REPLACED',
-                'endsAt' => now(),
-            ]);
-
-        $promotion = Promotion::create([
-            'plan_id' => $plan->id,
-            'user_id' => $userId,
-            'listing_id' => null,
-            'startsAt' => now(),
-            'endsAt' => $plan->durationDays > 0 ? now()->addDays($plan->durationDays) : null,
-            'status' => 'ACTIVE',
-        ]);
-
-        if ((float) $plan->price > 0) {
-            Payment::create([
-                'user_id' => $userId,
-                'promotion_id' => $promotion->id,
-                'amount' => $plan->price,
-                'currency' => $plan->currency ?? 'RON',
-                'method' => $paymentMethod,
-                'status' => 'COMPLETED',
-                'paidAt' => now(),
-            ]);
-        }
-
-        return $promotion;
+        return $this->activatePromotion($userId, $plan, null, $paymentMethod);
     }
 
     /**
-     * Returnează ID-ul ultimului plan activ selectat/folosit de utilizator.
+     * Helper tranzacțional comun pentru activarea unei promovări și înregistrarea plății.
+     */
+    protected function activatePromotion(int $userId, PromotionPlan $plan, int|string|null $listingId, string $paymentMethod): Promotion
+    {
+        return DB::transaction(function () use ($userId, $plan, $listingId, $paymentMethod) {
+            $now = now();
+
+            $expireQuery = Promotion::where('status', 'ACTIVE');
+            if ($listingId !== null) {
+                $expireQuery->where('listing_id', $listingId);
+            } else {
+                $expireQuery->where('user_id', $userId)->whereNull('listing_id');
+            }
+
+            $expireQuery->update([
+                'status' => 'REPLACED',
+                'endsAt' => $now,
+            ]);
+
+            $promotion = Promotion::create([
+                'plan_id' => $plan->id,
+                'user_id' => $userId,
+                'listing_id' => $listingId,
+                'startsAt' => $now,
+                'endsAt' => $plan->durationDays > 0 ? $now->copy()->addDays((int) $plan->durationDays) : null,
+                'status' => 'ACTIVE',
+            ]);
+
+            if ((float) $plan->price > 0) {
+                Payment::create([
+                    'user_id' => $userId,
+                    'promotion_id' => $promotion->id,
+                    'amount' => $plan->price,
+                    'currency' => $plan->currency ?? 'RON',
+                    'method' => $paymentMethod,
+                    'status' => 'COMPLETED',
+                    'paidAt' => $now,
+                ]);
+            }
+
+            return $promotion;
+        });
+    }
+
+    /**
+     * Returnează ID-ul ultimului plan activ selectat/folosit de utilizator (neexpirat).
      * Prioritizăm abonamentul la nivel de utilizator (listing_id = null) dacă există.
      */
     public function getLatestActivePlanIdForUser(int|string $userId): ?int
     {
+        $notExpired = fn ($q) => $q->whereNull('endsAt')->orWhere('endsAt', '>', now());
+
         $userPlan = Promotion::where('user_id', $userId)
             ->whereNull('listing_id')
             ->where('status', 'ACTIVE')
+            ->where($notExpired)
             ->latest('id')
             ->first();
 
@@ -186,6 +176,8 @@ class PromotionPlanAccessor
 
         $promotion = Promotion::where('user_id', $userId)
             ->where('status', 'ACTIVE')
+            ->where($notExpired)
+            ->whereHas('listing', fn ($q) => $q->where('status', '!=', 'deleted'))
             ->latest('id')
             ->first();
 
@@ -197,7 +189,7 @@ class PromotionPlanAccessor
      */
     public function getUserPromotionsHistory(int|string $userId): Collection
     {
-        return Promotion::with(['plan', 'listing', 'payment'])
+        return Promotion::with(['plan', 'listing', 'payments'])
             ->where('user_id', $userId)
             ->latest('id')
             ->get();

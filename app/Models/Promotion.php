@@ -11,6 +11,16 @@ class Promotion extends Model
         'startsAt', 'endsAt', 'status'
     ];
 
+    protected $casts = [
+        'startsAt' => 'datetime',
+        'endsAt' => 'datetime',
+    ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
     public function plan()
     {
         return $this->belongsTo(PromotionPlan::class, 'plan_id');
@@ -21,9 +31,18 @@ class Promotion extends Model
         return $this->belongsTo(Listing::class, 'listing_id');
     }
 
+    public function serviceRequest()
+    {
+        return $this->belongsTo(ServiceRequest::class, 'request_id');
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(Payment::class, 'promotion_id');
+    }
+
     public function payment()
     {
-        // O promovare are de obicei o plată confirmată, deși poate avea mai multe tentative
-        return $this->hasMany(Payment::class, 'promotion_id');
+        return $this->payments();
     }
 }

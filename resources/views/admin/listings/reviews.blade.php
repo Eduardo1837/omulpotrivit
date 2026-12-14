@@ -16,9 +16,8 @@
             <!-- Quick Sub-Navigation Between Sections -->
             <x-admin-nav :breadcrumbs="['Anunțuri' => route('admin.listings.index'), 'Recenzii ('.$listing->title.')' => null]" />
 
-            @if(session('success'))
-                <div class="mb-6 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">{{ session('success') }}</div>
-            @endif
+            <x-alert type="success" :message="session('success')" />
+            <x-alert type="error" :message="session('error')" />
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl border border-gray-200/80 p-6 overflow-x-auto">
                 <table class="min-w-full text-left border-collapse">
@@ -59,14 +58,6 @@
                                             @method('PATCH')
                                             <button type="submit" class="bg-gray-700 hover:bg-gray-900 text-white py-1 px-2.5 rounded text-xs font-semibold transition">
                                                 {{ $review->is_hidden ? 'Arată' : 'Ascunde' }}
-                                            </button>
-                                        </form>
-
-                                        <form action="{{ route('admin.reviews.destroy', $review->id) }}" method="POST" onsubmit="return confirm('Sigur doriți să ștergeți această recenzie?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white py-1 px-2.5 rounded text-xs font-semibold transition">
-                                                Șterge
                                             </button>
                                         </form>
                                     </div>

@@ -18,8 +18,9 @@ class NotificationController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $notifications = $this->notificationService->getUserNotifications($request->user()->id);
-        $unreadCount = $notifications->where('isRead', false)->count();
+        $userId = $request->user()->id;
+        $notifications = $this->notificationService->getUserNotifications($userId);
+        $unreadCount = $this->notificationService->countUnread($userId);
 
         return response()->json([
             'notifications' => $notifications->values(),

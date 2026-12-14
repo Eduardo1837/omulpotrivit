@@ -159,70 +159,31 @@
         </div>
     </div>
 
-    <style>
-        @keyframes drawCheck {
-            from { stroke-dashoffset: 36; }
-            to { stroke-dashoffset: 0; }
-        }
-        @keyframes popIn {
-            0% { transform: scale(0.4); opacity: 0; }
-            70% { transform: scale(1.12); opacity: 1; }
-            100% { transform: scale(1); opacity: 1; }
-        }
-        @keyframes smileReveal {
-            0% {
-                clip-path: inset(100% 0 0 0);
-                opacity: 0;
-            }
-            100% {
-                clip-path: inset(0 0 0 0);
-                opacity: 1;
-            }
-        }
-        .checkmark-path {
-            stroke-dasharray: 36;
-            stroke-dashoffset: 36;
-            animation: drawCheck 0.45s 0.45s ease-out forwards;
-        }
-    </style>
-
     <script>
         let selectedPlanId = @json($activePlanId ?? null);
         let loadedPlans = [];
         let pendingPaymentPlan = null;
         let selectedPaymentMethod = 'card';
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const csrfToken = window.OmulPotrivit?.getCsrfToken() ?? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
 
         function showPlanFeedback(message, isError = false) {
-            const banner = document.getElementById('plan-feedback');
-            if (!banner) return;
-            banner.textContent = message;
-            banner.className = isError
-                ? 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-rose-50 border-rose-200 text-rose-800'
-                : 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-emerald-50 border-emerald-200 text-emerald-800';
-            banner.classList.remove('hidden');
+            window.OmulPotrivit?.showFeedback('plan-feedback', message, isError);
         }
 
         function updatePlanBadges(plan) {
-            if (!plan) return;
+            if (!plan || {{ ($isAdminPreview ?? false) ? 'true' : 'false' }}) return;
             const isPaid = Number(plan.price) > 0;
             const label = isPaid ? `★ ${plan.name}` : plan.name;
 
-            const pageBadge = document.getElementById('page-plan-badge');
-            if (pageBadge) {
-                pageBadge.textContent = label;
-                pageBadge.className = isPaid
-                    ? 'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200'
-                    : 'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-700 border border-gray-200';
-            }
-
-            const navBadge = document.getElementById('nav-plan-badge');
-            if (navBadge) {
-                navBadge.textContent = label;
-                navBadge.className = isPaid
-                    ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200'
-                    : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-gray-100 text-gray-600 border border-gray-200';
-            }
+            ['page-plan-badge', 'nav-plan-badge', 'mobile-plan-badge'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.textContent = label;
+                const sizeCls = id === 'page-plan-badge' ? 'px-3 py-1 text-xs' : 'px-2 py-0.5 text-[11px]';
+                el.className = isPaid
+                    ? `inline-flex items-center gap-1 ${sizeCls} rounded-full font-bold bg-amber-100 text-amber-800 border border-amber-200`
+                    : `inline-flex items-center gap-1 ${sizeCls} rounded-full font-bold bg-gray-100 text-gray-600 border border-gray-200`;
+            });
 
             const dropdownBadge = document.getElementById('dropdown-plan-badge');
             if (dropdownBadge) {
@@ -252,7 +213,10 @@
             document.getElementById('paymentPortalModal').classList.remove('hidden');
         }
 
+        let isPaymentProcessing = false;
+
         function closePaymentModal() {
+            if (isPaymentProcessing) return;
             pendingPaymentPlan = null;
             document.getElementById('paymentPortalModal').classList.add('hidden');
         }
@@ -276,17 +240,20 @@
         }
 
         async function processMockPayment() {
-            if (!pendingPaymentPlan) return;
+            const plan = pendingPaymentPlan;
+            if (!plan || isPaymentProcessing) return;
+            isPaymentProcessing = true;
             const btn = document.getElementById('confirmPaymentBtn');
             btn.disabled = true;
             btn.textContent = 'Se procesează plata...';
 
             await new Promise(resolve => setTimeout(resolve, 650));
-            const planId = pendingPaymentPlan.id;
-            const planName = pendingPaymentPlan.name;
+            const planId = plan.id;
+            const planName = plan.name;
             const method = selectedPaymentMethod;
 
             const success = await commitPlanSelection(planId, method);
+            isPaymentProcessing = false;
             if (success) {
                 document.getElementById('paymentFormState').classList.add('hidden');
                 document.getElementById('paymentSuccessText').textContent = `Planul „${planName}” este acum activ pe contul tău.`;
@@ -301,6 +268,10 @@
         }
 
         function activatePlan(planId) {
+            if ({{ ($isAdminPreview ?? false) ? 'true' : 'false' }}) {
+                showPlanFeedback('Previzualizare admin: administratorii nu pot achiziționa planuri.', true);
+                return;
+            }
             const plan = loadedPlans.find(p => Number(p.id) === Number(planId));
             if (plan && Number(plan.price) > 0) {
                 openPaymentModal(plan);
@@ -347,11 +318,7 @@
             }
         }
 
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text ?? '';
-            return div.innerHTML;
-        }
+        const escapeHtml = (text) => window.OmulPotrivit.escapeHtml(text);
 
         function renderPlans() {
             const grid = document.getElementById('plans-grid');
@@ -462,7 +429,7 @@
             } catch (error) {
                 const grid = document.getElementById('plans-grid');
                 if (grid) {
-                    grid.innerHTML = `<div class="col-span-full text-xs text-rose-600 py-4 text-center">${error.message}</div>`;
+                    grid.innerHTML = `<div class="col-span-full text-xs text-rose-600 py-4 text-center">${escapeHtml(error.message)}</div>`;
                 }
             }
         }

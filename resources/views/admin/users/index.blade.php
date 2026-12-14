@@ -21,17 +21,8 @@
             <!-- Quick Sub-Navigation Between Sections -->
             <x-admin-nav :breadcrumbs="['Utilizatori' => null]" />
 
-            @if(session('success'))
-                <div class="mb-6 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg relative flex items-center justify-between">
-                    <span>{{ session('success') }}</span>
-                </div>
-            @endif
-
-            @if(session('error'))
-                <div class="mb-6 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg relative flex items-center justify-between">
-                    <span>{{ session('error') }}</span>
-                </div>
-            @endif
+            <x-alert type="success" :message="session('success')" />
+            <x-alert type="error" :message="session('error')" />
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl border border-gray-200/80">
                 <div class="p-6 text-gray-900 overflow-x-auto">

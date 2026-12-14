@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\ListingService;
 use App\Services\ReviewService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 
 class ReviewController extends Controller
@@ -38,28 +39,22 @@ class ReviewController extends Controller
             'comment'    => ['required', 'string', 'max:1000'],
         ]);
 
-        $authorId = auth()->id();
-        $listing = $this->listingService->getActiveListingById($validated['listing_id']);
+        $authorId = (int) auth()->id();
+        $eligibilityError = $this->reviewService->checkReviewEligibility($validated['listing_id'], $authorId);
 
-        if ($listing && (int) $listing->provider_id === (int) $authorId) {
-            $redirect = $request->boolean('redirect_to_listing')
+        if ($eligibilityError !== null) {
+            $redirect = ($request->boolean('redirect_to_listing') && $eligibilityError['status'] !== 404)
                 ? redirect()->route('listings.details', $validated['listing_id'])
-                : back();
+                : redirect()->route('reviews.index');
 
-            return $redirect->with('error', 'Nu poți lăsa o recenzie propriului tău anunț.');
-        }
-        $existing = $this->reviewService->getReviewsForListing($validated['listing_id'], visibleOnly: false)
-            ->firstWhere('author_id', $authorId);
-
-        if ($existing) {
-            $redirect = $request->boolean('redirect_to_listing')
-                ? redirect()->route('listings.details', $validated['listing_id'])
-                : back();
-
-            return $redirect->with('error', 'Ai lăsat deja o recenzie pentru acest anunț.');
+            return $redirect->with('error', $eligibilityError['message']);
         }
 
-        $this->reviewService->createReview($validated, $authorId);
+        try {
+            $this->reviewService->createReview($validated, $authorId);
+        } catch (UniqueConstraintViolationException) {
+            return back()->with('error', 'Ai lăsat deja o recenzie pentru acest anunț.');
+        }
 
         if ($request->boolean('redirect_to_listing')) {
             return redirect()->route('listings.details', $validated['listing_id'])

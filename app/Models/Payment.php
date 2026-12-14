@@ -11,6 +11,11 @@ class Payment extends Model
         'method', 'status', 'providerRef', 'paidAt'
     ];
 
+    protected $casts = [
+        'amount' => 'decimal:2',
+        'paidAt' => 'datetime',
+    ];
+
     public function promotion()
     {
         return $this->belongsTo(Promotion::class, 'promotion_id');

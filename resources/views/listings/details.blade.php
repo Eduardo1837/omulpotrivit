@@ -42,10 +42,16 @@
                         </span>
                     </div>
 
-                    <!-- Title -->
-                    <h1 class="text-2xl md:text-3xl font-extrabold text-gray-900 mb-4">
+                    <!-- Title & Author -->
+                    <h1 class="text-2xl md:text-3xl font-extrabold text-gray-900 mb-2">
                         {{ $listing->title }}
                     </h1>
+                    <p class="text-sm text-gray-500 mb-4 flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                        </svg>
+                        Publicat de: <span class="font-semibold text-gray-800">{{ $listing->providerName }}</span>
+                    </p>
 
                     <!-- Price & Location Callout -->
                     <div class="bg-indigo-50/50 rounded-xl p-4 md:p-6 mb-6 flex flex-wrap items-center justify-between gap-4 border border-indigo-100">
@@ -66,6 +72,34 @@
                         </div>
                     </div>
 
+                    <!-- Image Gallery -->
+                    @if(!empty($listing->images) || $listing->imageUrl)
+                        @php
+                            $galleryImages = !empty($listing->images)
+                                ? $listing->images
+                                : [['id' => 0, 'url' => $listing->imageUrl]];
+                        @endphp
+                        <div class="mb-8 space-y-3">
+                            <div class="rounded-xl overflow-hidden border border-gray-200 bg-gray-100">
+                                <img id="gallery-main-image"
+                                     src="{{ $galleryImages[0]['url'] }}"
+                                     alt="{{ $listing->title }}"
+                                     class="w-full max-h-96 object-cover">
+                            </div>
+                            @if(count($galleryImages) > 1)
+                                <div class="flex flex-wrap gap-2">
+                                    @foreach($galleryImages as $idx => $img)
+                                        <button type="button"
+                                                data-gallery-src="{{ $img['url'] }}"
+                                                class="rounded-lg overflow-hidden border-2 border-transparent hover:border-indigo-500 focus:border-indigo-500 transition">
+                                            <img src="{{ $img['url'] }}" alt="{{ $listing->title }} #{{ $idx + 1 }}" class="w-20 h-16 object-cover">
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
                     <!-- Description -->
                     <div class="prose max-w-none mb-8">
                         <h3 class="text-sm font-bold uppercase text-gray-400 tracking-wider mb-2">Descriere Serviciu</h3>
@@ -74,8 +108,39 @@
                         </p>
                     </div>
 
+                    <!-- Contact Section -->
+                    <div class="mb-8 bg-gray-50 rounded-xl p-5 border border-gray-200/80">
+                        <h3 class="text-sm font-bold uppercase text-gray-500 tracking-wider mb-3">Contact Furnizor</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                            <div>
+                                <span class="block text-xs text-gray-400 font-medium">Nume</span>
+                                <span class="font-semibold text-gray-900">{{ $listing->providerName }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-xs text-gray-400 font-medium">Telefon</span>
+                                @if($listing->providerPhone)
+                                    <a href="tel:{{ $listing->providerPhone }}" class="font-semibold text-indigo-600 hover:text-indigo-800 transition">
+                                        {{ $listing->providerPhone }}
+                                    </a>
+                                @else
+                                    <span class="text-gray-500">Nespecificat</span>
+                                @endif
+                            </div>
+                            <div>
+                                <span class="block text-xs text-gray-400 font-medium">Email</span>
+                                @if($listing->providerEmail)
+                                    <a href="mailto:{{ $listing->providerEmail }}" class="font-semibold text-indigo-600 hover:text-indigo-800 transition break-all">
+                                        {{ $listing->providerEmail }}
+                                    </a>
+                                @else
+                                    <span class="text-gray-500">Nespecificat</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+
                     @php
-                        $userHasReview = auth()->check() && $reviews->contains('author_id', auth()->id());
+                        $userHasReview = $userHasReview ?? (auth()->check() && $reviews->contains('author_id', auth()->id()));
                     @endphp
 
                     <!-- Action Bar -->
@@ -84,13 +149,15 @@
                             &larr; Înapoi la lista de anunțuri
                         </a>
 
-                        @auth
-                            @if(auth()->id() !== (int) ($listing->providerId ?? 0))
-                                <a id="leave-review-btn" href="#leave-review" class="{{ $userHasReview ? 'hidden ' : '' }}inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-sm shadow-sm transition">
-                                    ★ Lasă o recenzie
-                                </a>
-                            @endif
-                        @endauth
+                        @if(!($isAdminPreview ?? false))
+                            @auth
+                                @if(auth()->id() !== (int) ($listing->providerId ?? 0))
+                                    <a id="leave-review-btn" href="#leave-review" class="{{ $userHasReview ? 'hidden ' : '' }}inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-sm shadow-sm transition">
+                                        ★ Lasă o recenzie
+                                    </a>
+                                @endif
+                            @endauth
+                        @endif
                     </div>
                 </div>
             </div>
@@ -112,9 +179,10 @@
                     </div>
                 </div>
 
-                @auth
-                    @if(auth()->id() !== (int) ($listing->providerId ?? 0))
-                        <form id="leave-review" action="{{ route('reviews.store') }}" method="POST" class="{{ $userHasReview ? 'hidden ' : '' }}bg-gray-50 rounded-xl p-4 md:p-5 border border-gray-200/80 space-y-4">
+                @if(!($isAdminPreview ?? false))
+                    @auth
+                        @if(auth()->id() !== (int) ($listing->providerId ?? 0))
+                            <form id="leave-review" action="{{ route('reviews.store') }}" method="POST" class="{{ $userHasReview ? 'hidden ' : '' }}bg-gray-50 rounded-xl p-4 md:p-5 border border-gray-200/80 space-y-4">
                         @csrf
                         <input type="hidden" name="listing_id" value="{{ $listing->id }}">
                         <input type="hidden" name="redirect_to_listing" value="1">
@@ -151,8 +219,9 @@
                                 </button>
                             </div>
                         </form>
-                    @endif
-                @endauth
+                        @endif
+                    @endauth
+                @endif
 
                 <div id="reviews-list-container" class="space-y-4">
                     @forelse($reviews as $review)
@@ -244,21 +313,8 @@
                 const leaveReviewForm = document.getElementById('leave-review');
                 const leaveReviewBtn = document.getElementById('leave-review-btn');
 
-                const escapeHtml = (value) => String(value ?? '')
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;')
-                    .replace(/'/g, '&#39;');
-
-                const showFeedback = (message, isError = false) => {
-                    if (!feedbackBox) return;
-                    feedbackBox.textContent = message;
-                    feedbackBox.className = isError
-                        ? 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-rose-50 border-rose-200 text-rose-800'
-                        : 'px-4 py-3 rounded-xl shadow-sm text-sm border bg-emerald-50 border-emerald-200 text-emerald-800';
-                    feedbackBox.classList.remove('hidden');
-                };
+                const { escapeHtml } = window.OmulPotrivit;
+                const showFeedback = (message, isError = false) => window.OmulPotrivit.showFeedback(feedbackBox, message, isError);
 
                 const stars = (rating) => '★'.repeat(rating) + '☆'.repeat(5 - rating);
 
@@ -358,7 +414,7 @@
 
                 const refreshListingDetails = async () => {
                     try {
-                        const response = await fetch(`/api/listings/${listingId}`, {
+                        const response = await fetch(`/api/listings/${listingId}?track=0`, {
                             headers: {
                                 'Accept': 'application/json',
                                 'Cache-Control': 'no-cache',
@@ -545,4 +601,14 @@
             });
         </script>
     @endif
+    <script>
+        document.addEventListener('click', (event) => {
+            const thumb = event.target.closest('[data-gallery-src]');
+            if (!thumb) return;
+            const mainImg = document.getElementById('gallery-main-image');
+            if (mainImg) {
+                mainImg.src = thumb.getAttribute('data-gallery-src') || '';
+            }
+        });
+    </script>
 </x-app-layout>

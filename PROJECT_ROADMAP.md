@@ -39,7 +39,7 @@
 | Modify user profile editing or deletion | `app/Http/Controllers/ProfileController.php`, `app/Http/Requests/ProfileUpdateRequest.php` | `edit()`, `update()`, `destroy()` |
 | Inspect Eloquent models & relationships | `app/Models/*` | 13 models (`User`, `Listing`, `Category`, `Review`, etc.) |
 | Inspect table columns, foreign keys & constraints | `database/migrations/*` | 19 migration files |
-| Inspect or update seed users, categories, listings, tags | `database/seeders/DatabaseSeeder.php` | Seeds 3 users, 4 categories, 8 listings, 3 tags |
+| Inspect or update seed users, categories, listings, reviews, tags | `database/seeders/DatabaseSeeder.php` | Modular seeders (`UserSeeder`, `CategorySeeder`, `ListingSeeder`, `ReviewSeeder`): 15 users, 12 categories (4 subcategories), 40 listings, 20 reviews, 10 tags |
 | Inspect ORM / Model generation notes | `PASI_GENERARE_MODELE_ORM.md` | Explains Active Record / Eloquent setup & `Accessors` |
 | Update navigation bar or admin sub-nav | `resources/views/layouts/navigation.blade.php`, `resources/views/components/admin-nav.blade.php` | Top nav & Admin panel tabs/breadcrumbs |
 
@@ -52,30 +52,45 @@
   - `AppNotificationAccessor.php` — Creates and retrieves `AppNotification` records (`notifications` table).
   - `CategoryAccessor.php` — Eager-loads and manages CRUD for `Category` (`getAll()`, `getAllWithActiveListings()`, `getById()`, `create()`, `update()`, `delete()`).
   - `ListingAccessor.php` — Eager-loads and manages CRUD, active-only/featured-first queries, `countAll()`, user listing queries, and logical deletion (`softDelete()` setting `status = 'inactiv'`).
+  - `ListingImageAccessor.php` — Manages CRUD for `ListingImage` (`listing_images` table).
   - `PromotionPlanAccessor.php` — Manages read/CRUD queries for `PromotionPlan`.
   - `ReviewAccessor.php` — Manages visible (`is_hidden = false`) review queries and logical hiding (`setHidden()`, `toggleHidden()`).
   - `StatEventAccessor.php` — Records analytics events in `StatEvent` (`stat_events` table).
   - `UserAccessor.php` — Manages `User` queries (`getAllWithListings()`, `getAll()`, `getById()`, `getByEmail()`, `count()`) and CRUD.
+- **`app/Commands/`** (Async Queue Command DTOs)
+  - `SendPromotionConfirmationEmailCommand.php` — Immutable JSON-serializable command (`SendPromotionConfirmationEmail`) published to RabbitMQ when a listing is promoted.
 - **`app/Events/`** (Domain Events)
   - `ListingPromoted.php` — Dispatched from `ListingService::promoteListing()` when a listing is promoted (`is_featured = true`).
+  - `NotificationCreated.php` — `ShouldBroadcastNow` event broadcasting new `AppNotification` records over Reverb to `private-App.Models.User.{id}`.
   - `ReviewCreated.php` — Dispatched from `ReviewService::createReview()` when a new review is created.
-- **`app/Listeners/`** (Event Listeners)
-  - `SendPromotionNotification.php` — Listens to `ListingPromoted` and creates an unread `AppNotification` via `AppNotificationAccessor`.
-  - `RecordPromotionStatEvent.php` — Listens to `ListingPromoted`, records a `'promovare'` `StatEvent` via `StatEventAccessor`, and logs the event.
-  - `SendReviewNotification.php` — Listens to `ReviewCreated` and notifies the listing's `provider_id` via `AppNotificationAccessor`.
+- **`app/Listeners/`** (Event Listeners — error-isolated with `try/catch` + `Log::error`)
+  - `SendPromotionNotification.php` — Listens to `ListingPromoted` and creates an unread `AppNotification` via `NotificationService`.
+  - `RecordPromotionStatEvent.php` — Listens to `ListingPromoted`, records a `'promovare'` `StatEvent` via `ListingAnalyticsService`, and logs the event.
+  - `QueuePromotionConfirmationEmail.php` — Listens to `ListingPromoted` and publishes a `SendPromotionConfirmationEmailCommand` to RabbitMQ via `RabbitMqPublisherService`.
+  - `PublishListingPromotedToFanout.php` — Listens to `ListingPromoted` and broadcasts the event to the RabbitMQ `fanout` exchange (`omulpotrivit.events.fanout`) for multi-instance cache invalidation.
+  - `SendReviewNotification.php` — Listens to `ReviewCreated` and notifies the listing's `provider_id` via `NotificationService`.
 - **`app/Services/`** (Business Logic, Cache, Logging & Logical Deletion)
-  - `ListingService.php` — Injects `ListingAccessor` & `PromotionPlanAccessor`; caches home listings, active listings, and promotion plans (`Cache::remember` / `Cache::forget`); enforces free-plan quota (`canUserCreateListing`), promotion, logical deletion (`status = 'inactiv'`), `countAllListings()`, and logging (`Log::info` / `Log::warning`).
-  - `CategoryService.php` — Injects `CategoryAccessor`; caches categories and active-listing categories with invalidation and logging.
-  - `ReviewService.php` — Injects `ReviewAccessor`; filters `is_hidden = true` from public queries and logs review creation/moderation/logical hiding.
-  - `UserService.php` — Injects `UserAccessor`; handles admin user creation (with password hashing), updates, self-deletion guard, API registration/authentication, and logging.
+  - `RabbitMqPublisherService.php` — Publishes durable JSON commands to RabbitMQ (`AMQPStreamConnection` / `AMQPSSLConnection` supporting both `RABBITMQ_URL` for CloudAMQP and discrete host/port settings).
+  - `EntityCacheService.php` — Centralized versioned-namespace cache manager (`remember()`, `has()`, `invalidate()`, `invalidateAll()`) configured by `config/entity_cache.php` with cross-entity dependency invalidation across `listings`, `categories`, `promotion_plans`, `reviews`, and `users`.
+  - `EntityLogService.php` — Centralized entity operation logger writing standardized, sanitized entries (`entity`, `action`, `entity_id`, `actor_id`, `actor_role`, `ip`, `method`, `path`, `details`) to the `entities` stack channel (`entities_file` daily `storage/logs/entities-YYYY-MM-DD.log` + conditional `entities_slack` webhook in `config/logging.php`).
+- **`app/Console/Commands/`**
+  - `TestSlackLogCommand.php` — Artisan command (`php artisan logs:test-slack`) verifying Slack webhook configuration and sending a test entity log entry.
+  - `ConsumeRabbitMqEventsCommand.php` — Per-instance Artisan subscriber (`php artisan rabbitmq:consume-events --instance=...`) binding an exclusive queue to the RabbitMQ `fanout` exchange and invalidating `EntityCacheService::ENTITY_LISTINGS` on `ListingPromoted` events.
+  - `ListingService.php` — Core listing CRUD, free-plan quota (`canUserCreateListing`), promotion activation, logical deletion (`status = 'inactiv'` / `'deleted'`), image storage, and delegation to `PromotionPlanService` & `ListingAnalyticsService`.
+  - `PromotionPlanService.php` — Dedicated service for `PromotionPlan` CRUD, user active/current plan caching, plan selection, and promotion history.
+  - `ListingAnalyticsService.php` — Dedicated service for bulk `home_impression` recording, listing click tracking, and 7-day analytics series.
+  - `CategoryService.php` — Injects `CategoryAccessor` & `EntityCacheService`; caches categories (`all`, `active`, `byId`) with cascaded invalidation to `listings` and logging.
+  - `ReviewService.php` — Injects `ReviewAccessor` & `EntityCacheService`; caches paginated visible reviews (per page) and listing reviews, filters `is_hidden = true` from public queries, invalidates `reviews` + `listings` on mutations, and logs review creation/moderation/logical hiding.
+  - `UserService.php` — Injects `UserAccessor` & `EntityCacheService`; caches user collections, providers, `byId`, and counts; invalidates `users` + `listings` + `reviews` on admin/API/Breeze mutations; handles password hashing, self-deletion guard, API registration/authentication, and logging.
 - **`app/Http/Controllers/`**
   - `Controller.php` — Base abstract controller.
-  - `AdminController.php` — Admin dashboard stats, user management, listing management, and review moderation (`toggleReviewVisibility`, `destroyReview`).
+  - **`Admin/{Dashboard,User,Listing,Category,Plan}Controller.php`** — Focused admin MVC controllers (dashboard stats, user CRUD & subscriptions, listing CRUD & review moderation, category CRUD, promotion plan CRUD).
   - `ListingController.php` — Web listing index/details (also returns `ListingResource` if `wantsJson()`), `myListings`, `create`/`store`, `edit`/`update`, and free-plan limit enforcement.
   - `ProfileController.php` — Breeze profile edit, update, and account deletion.
   - `ReviewController.php` — Paginated review listing (`index`) and review creation (`create`, `store`).
   - **`Api/AuthController.php`** — JSON REST API controller for Sanctum authentication (`POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET /api/user`).
-  - **`Api/ListingController.php`** — JSON REST API controller for `/api/home`, `/api/categories`, `/api/my-listings`, `/api/listings`, `/api/listings/{id}`, `/api/listings/{id}/own`, `/api/plans`, `/api/listings/{id}/promote`, `/api/listings/{id}/toggle-status`, and `DELETE /api/listings/{id}`.
+  - **`Api/ListingController.php`** — JSON REST API controller for `/api/home`, `/api/categories`, `/api/my-listings`, `/api/listings`, `/api/listings/{id}`, `/api/listings/{id}/own`, `/api/listings/{id}/analytics`, `/api/listings/{id}/promote`, `/api/listings/{id}/toggle-status`, and `DELETE /api/listings/{id}`.
+  - **`Api/PlanController.php`** — JSON REST API controller for `GET /api/plans` and `POST /api/plans/select`.
   - **`Api/ReviewController.php`** — JSON REST API controller for `GET /api/reviews`, `POST /api/listings/{id}/reviews`, `PUT /api/reviews/{id}`, and `DELETE /api/reviews/{id}`.
   - **`Auth/*`** — Standard Laravel Breeze auth controllers: `AuthenticatedSessionController.php`, `ConfirmablePasswordController.php`, `EmailVerificationNotificationController.php`, `EmailVerificationPromptController.php`, `NewPasswordController.php`, `PasswordController.php`, `PasswordResetLinkController.php`, `RegisteredUserController.php`, `VerifyEmailController.php`.
 - **`app/Http/Middleware/`**
@@ -85,10 +100,13 @@
   - `Auth/LoginRequest.php` — Breeze login validation & rate-limiting.
 - **`app/Http/Resources/`**
   - `ListingResource.php` — JSON DTO transformer for `Listing`.
+  - `ReviewResource.php` — JSON DTO transformer for `Review` (shared across `Api\ReviewController` and `Api\ListingController`).
+  - `CategoryResource.php` — JSON DTO transformer for `Category`.
+  - `PromotionPlanResource.php` — JSON DTO transformer for `PromotionPlan`.
 - **`app/Models/`**
   - `AppNotification.php`, `Category.php`, `Listing.php`, `Offer.php`, `Payment.php`, `Promotion.php`, `PromotionPlan.php`, `Review.php`, `ServiceRequest.php`, `Skill.php`, `StatEvent.php`, `Tag.php`, `User.php`.
 - **`app/Providers/`**
-  - `AppServiceProvider.php` — Default empty service provider (`register()`, `boot()`).
+  - `AppServiceProvider.php` — Registers `ListingService` as `scoped` in `register()` (with documented `bind` / `scoped` / `singleton` switching) and shares `currentUserPlan` with `layouts.navigation` in `boot()`.
 - **`app/View/Components/`**
   - `AppLayout.php` — Renders `layouts.app`.
   - `GuestLayout.php` — Renders `layouts.guest`.
@@ -106,20 +124,24 @@
 - `console.php` — Default `inspire` Artisan command.
 
 ### `database/`
-- `migrations/` — 19 migrations (3 Laravel base tables, 12 domain/feature tables, 2 schema modification migrations, `personal_access_tokens`).
-- `seeders/DatabaseSeeder.php` — Seeds initial users, categories, listings, and tags.
+- `migrations/` — 23 migrations (3 Laravel base tables, 12 domain/feature tables, 3 schema/index modification migrations, `personal_access_tokens`).
+- `seeders/` — `DatabaseSeeder.php` orchestrating `UserSeeder.php`, `CategorySeeder.php`, `ListingSeeder.php`, and `ReviewSeeder.php`.
 - `factories/UserFactory.php` — Standard user factory.
 - `database.sqlite` — Local SQLite database file.
 
 ### `resources/`
-- `css/app.css`, `js/app.js`, `js/bootstrap.js` — Frontend asset entry points.
+- `css/app.css`, `js/app.js`, `js/bootstrap.js`, `js/lib/dom.js`, `js/lib/api.js`, `js/components/notifications-bell.js` — Frontend asset entry points, shared `window.OmulPotrivit` helpers (`escapeHtml`, `getCsrfToken`, `showFeedback`, `apiFetch`), and the `notificationsBell` Alpine module.
 - `views/` — Blade templates (see Section 7 for the full view map).
 
+### `worker/` (Standalone RabbitMQ Worker Application)
+- `worker/email-worker.php` — Separate standalone CLI application (`php worker/email-worker.php` or `composer run worker`) connecting directly to RabbitMQ (`omulpotrivit.emails`) with manual `ack`/`nack` without booting the Laravel HTTP framework.
+- `worker/PromotionEmailProcessor.php` — Processes `SendPromotionConfirmationEmail` JSON commands, delivering confirmation emails via SMTP (Symfony Mailer) or writing formatted emails to `storage/logs/worker-emails.log`.
+
 ### `tests/`
-- `TestCase.php`, `Unit/ExampleTest.php`, `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/Auth/*` (Breeze default test suite).
+- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/RabbitMqEmailCommandTest.php` (verifies `SendPromotionConfirmationEmailCommand` serialization, RabbitMQ URL/config resolution, `ListingPromoted` command publishing, listener fault isolation, and standalone `PromotionEmailProcessor` execution), `Feature/RabbitMqFanoutEventTest.php` (verifies `ListingPromoted` broadcast to the RabbitMQ `fanout` exchange, multi-instance cache invalidation, and listener fault isolation), `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/EntityLoggingTest.php` (verifies dedicated `entities` daily channel, structured entity operation logs across all 5 entities, Breeze hooks, and sensitive-field redaction), `Feature/SecurityAndRegressionTest.php` (verifies SPA logout, promotion/quota/image-cap guards, category cycle/delete protection, admin self-protection, and notification unread counts), `Feature/Auth/*` (Breeze default test suite).
 
 ### Root Configuration & Docs
-- `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`.
+- `config/entity_cache.php` (per-entity TTLs and cross-entity cache invalidation dependencies), `config/rabbitmq.php` (RabbitMQ broker & email queue settings), `config/logging.php` (includes dedicated daily `entities` channel), `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `docker-compose.yml` (RabbitMQ 3 Management broker service), `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide), `docs/DOCUMENTATIE_PROIECT.md` (full technical design, implementation, deployment, and user documentation).
 
 ---
 
@@ -206,7 +228,7 @@ erDiagram
 
 | Method | URI | Route Name | Handler | View / Behavior |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/laborator` | — | Closure | Demonstrates Eager (`CategoryAccessor->getAll()`) vs. Lazy (`Category::all()`) loading + `Tag::all()` -> `laborator.blade.php` |
+| `GET` | `/laborator` | `laborator` | `ListingController@laborator` | Delegates to `CategoryService` & `ListingService` -> `laborator.blade.php` |
 | `GET` | `/dashboard` | `dashboard` | Closure (`verified` middleware) | Redirects `role === 'admin'` to `admin.dashboard`; other users to `home` |
 | `GET` | `/listings` | `listings.index` | `ListingController@index` | Returns `ListingResource::collection` if `wantsJson()`, else `listings/index.blade.php` (`ListingViewModel` collection) |
 | `GET` | `/listings/{id}` | `listings.details` | `ListingController@details` | Constrained by `whereNumber('id')`; returns `ListingResource` if `wantsJson()`, else `listings/details.blade.php` |
@@ -269,11 +291,13 @@ erDiagram
 | `GET` | `/api/reviews` | *None* | `Api\ReviewController@index` | Returns paginated visible reviews (`200` JSON) |
 | `GET` | `/api/my-listings` | `auth:sanctum` | `Api\ListingController@myListings` | Returns authenticated user's listings, `can_create_more`, `active_plan_id`, and plans |
 | `GET` | `/api/listings/{id}/own` | `auth:sanctum` | `Api\ListingController@showOwn` | Returns owner's listing (including inactive) for edit form; enforces ownership (`403`) |
+| `GET` | `/api/listings/{id}/analytics` | `auth:sanctum` | `Api\ListingController@analytics` | Returns 7-day home impressions vs. clicks, CTR %, avg home position, and plan priority for promoted owner listings |
 | `POST` | `/api/listings` | `auth:sanctum` | `Api\ListingController@store` | Validates, checks quota, & creates via `ListingService`; returns `201` JSON (`403` for admin/quota) |
 | `PUT` | `/api/listings/{id}` | `auth:sanctum` | `Api\ListingController@update` | Partial (`sometimes\|required`) update via `ListingService` with ownership check; returns `200`, `403`, or `404` |
 | `POST` | `/api/listings/{id}/promote` | `auth:sanctum` | `Api\ListingController@promote` | Promotes owner's listing via `ListingService::promoteListing()`; returns `200`, `403`, `404`, or `422` |
 | `PATCH` | `/api/listings/{id}/toggle-status` | `auth:sanctum` | `Api\ListingController@toggleStatus` | Toggles owner's listing between `'activ'` and `'inactiv'` via `ListingService::toggleListingStatus()` |
 | `DELETE` | `/api/listings/{id}` | `auth:sanctum` | `Api\ListingController@destroy` | Permanent (`confirm_delete=delete`) or logical deletion (`status = 'inactiv'`) of owner's listing |
+| `DELETE` | `/api/listings/{id}/images/{imageId}` | `auth:sanctum` | `Api\ListingController@destroyImage` | Deletes a gallery image owned by the listing provider (or admin) |
 | `POST` | `/api/listings/{id}/reviews` | `auth:sanctum` | `Api\ReviewController@store` | Creates review for active listing via `ReviewService` (`201` / `422` duplicate) |
 | `PUT` | `/api/reviews/{id}` | `auth:sanctum` | `Api\ReviewController@update` | Updates author's own review (`200` / `403`) |
 | `DELETE` | `/api/reviews/{id}` | `auth:sanctum` | `Api\ReviewController@destroy` | Deletes author's own review (`200` / `403`) |
@@ -330,6 +354,7 @@ Transforms a `Listing` model into a localized Romanian JSON payload:
 - **`layouts/navigation.blade.php`**: Top navigation with links to `home`, `listings.index`, `listings.my`, `listings.create`, conditional `admin.dashboard` (when `Auth::user()?->role === 'admin'`), and user dropdown (`profile.edit`, `logout`).
 - **`layouts/guest.blade.php`** (`<x-guest-layout>` via `GuestLayout.php`): Centered card shell used for auth pages and `auth/auth-required.blade.php`.
 - **`components/admin-nav.blade.php`** (`<x-admin-nav :breadcrumbs="..." />`): Admin sub-navigation bar linking `admin.dashboard`, `admin.users.index`, `admin.listings.index`, public site shortcut (`url('/')`), and optional breadcrumbs.
+- **`components/{alert,validation-errors,badge,confirm-delete-modal,listing-card}.blade.php`**: Shared application UI components for flash alerts, validation error summaries, status/featured badges, Jira-style delete confirmation modals, and listing cards.
 - **`components/*`**: Standard Breeze Blade UI components (`application-logo`, `auth-session-status`, `danger-button`, `dropdown`, `dropdown-link`, `input-error`, `input-label`, `modal`, `nav-link`, `primary-button`, `responsive-nav-link`, `secondary-button`, `text-input`).
 
 ### Page Views & Styling Split
@@ -348,9 +373,9 @@ Transforms a `Listing` model into a localized Romanian JSON payload:
 | `listings/edit.blade.php` | `<x-app-layout>` (Tailwind) + client-side `fetch('/api/listings/{id}/own', 'PUT /api/listings/{id}')` | `ListingController@edit` |
 | `reviews/index.blade.php` | `<x-app-layout>` (Tailwind) + client-side `fetch('/api/reviews')` | `ReviewController@index` |
 | `reviews/create.blade.php` | `<x-app-layout>` (Tailwind) + client-side `fetch('/api/listings', 'POST /api/listings/{id}/reviews')` | `ReviewController@create` |
-| `laborator.blade.php` | **Standalone HTML + inline `<style>`** | `GET /laborator` |
+| `laborator.blade.php` | `<x-app-layout>` (Tailwind) | `GET /laborator` |
 | `admin/dashboard.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@dashboard` |
-| `admin/users/index.blade.php`, `admin/users/create.blade.php`, `admin/users/edit.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@index`, `createUser`, `edit` |
+| `admin/users/index.blade.php`, `admin/users/create.blade.php`, `admin/users/edit.blade.php`, `admin/users/_form.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `Admin\UserController@index`, `create`, `edit` |
 | `admin/listings/index.blade.php`, `admin/listings/edit.blade.php`, `admin/listings/reviews.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@listingsIndex`, `editListing`, `listingReviews` |
 | `admin/categories/index.blade.php`, `admin/categories/create.blade.php`, `admin/categories/edit.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@categoriesIndex`, `createCategory`, `editCategory` |
 | `dashboard.blade.php` | `<x-app-layout>` (Tailwind) | *Currently unused* (`GET /dashboard` redirects to `admin.dashboard` or `home`) |
@@ -360,12 +385,15 @@ Transforms a `Listing` model into a localized Romanian JSON payload:
 ## 8. Seeded Test Accounts & Development Commands
 
 ### Seeded Data (`database/seeders/DatabaseSeeder.php`)
-All seeded users share the password **`parola123`**:
-- **Admin:** `eduard@master.usv` (`Eduard-Valentin Aparaschivei`, `role: 'admin'`, Suceava, 2 IT listings)
-- **User 1:** `andrei@example.com` (`Andrei Popescu`, `role: 'user'`, Suceava, 3 Gaming listings)
-- **User 2:** `maria@example.com` (`Maria Ionescu`, `role: 'user'`, Botoșani, 3 Gastronomy/Cleaning listings — 1 with `is_featured: true`)
-- **Categories (4):** `IT & Programare`, `Gaming & Game Dev`, `Gastronomie`, `Curățenie & Casă`
-- **Tags (3):** `Programare` (`programare`), `Gaming` (`gaming`), `Remote` (`remote`)
+Orchestrates modular seeders (`UserSeeder`, `CategorySeeder`, `ListingSeeder`, `ReviewSeeder`). All seeded users share the password **`parola123`**:
+- **Users (15):**
+  - **Admin:** `eduard@master.usv` (`Eduard-Valentin Aparaschivei`, `role: 'admin'`, Suceava, 2 IT listings)
+  - **Core test users:** `andrei@example.com` (`Andrei Popescu`, Suceava, Pro plan), `maria@example.com` (`Maria Ionescu`, Botoșani, Business plan)
+  - **12 additional Romanian users** across Iași, Cluj-Napoca, București, Brașov, Timișoara, Suceava, Sibiu, Oradea, Constanța, and Botoșani (including free-plan 1-listing users and 0-listing client accounts for quota & review testing)
+- **Categories (12):** 8 top-level (`IT & Programare`, `Gaming & Game Dev`, `Gastronomie`, `Curățenie & Casă`, `Design & Foto-Video`, `Educație & Meditații`, `Auto & Transport`, `Sănătate & Fitness`) + 4 subcategories (`Dezvoltare Web & Mobile`, `Meditații IT & Rețelistică`, `Instalații & Reparații`, `Fotografie & Editare Video`)
+- **Listings (40):** 36 active (8 promoted with active `Pro 7 Days` / `Business 30 Days` `Promotion` records and 7-day `StatEvent` analytics) + 4 logically deleted (`status: 'inactiv'`)
+- **Reviews (20):** 18 visible + 2 hidden (`is_hidden: true`) for admin moderation testing
+- **Tags (10):** `Programare`, `Gaming`, `Remote`, `La Domiciliu`, `Meditații`, `Design`, `Foto-Video`, `Reparații`, `Transport`, `Fitness`
 - **Promotion Plans (3):** `Free` (`0.00 RON`, `0` days, `1` item), `Pro 7 Days` (`29.00 RON`, `7` days, `5` items), `Business 30 Days` (`79.00 RON`, `30` days, unlimited)
 
 ### Common Commands

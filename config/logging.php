@@ -73,6 +73,32 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'entities' => [
+            'driver' => 'stack',
+            'channels' => array_values(array_filter([
+                'entities_file',
+                env('LOG_ENTITIES_SLACK_WEBHOOK_URL') ? 'entities_slack' : null,
+            ])),
+            'ignore_exceptions' => true,
+        ],
+
+        'entities_file' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/entities.log'),
+            'level' => env('LOG_ENTITIES_LEVEL', 'info'),
+            'days' => (int) env('LOG_ENTITIES_DAYS', 14),
+            'replace_placeholders' => true,
+        ],
+
+        'entities_slack' => [
+            'driver' => 'slack',
+            'url' => env('LOG_ENTITIES_SLACK_WEBHOOK_URL'),
+            'username' => env('LOG_SLACK_USERNAME', env('APP_NAME', 'Omul Potrivit').' Logs'),
+            'emoji' => env('LOG_SLACK_EMOJI', ':memo:'),
+            'level' => env('LOG_ENTITIES_SLACK_LEVEL', 'info'),
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
