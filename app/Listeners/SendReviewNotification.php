@@ -2,17 +2,13 @@
 
 namespace App\Listeners;
 
-use App\Accessors\AppNotificationAccessor;
-use App\Events\NotificationCreated;
 use App\Events\ReviewCreated;
+use App\Services\NotificationService;
 
 class SendReviewNotification
 {
-    /**
-     * Injectează accessor-ul pentru notificări.
-     */
     public function __construct(
-        private AppNotificationAccessor $notificationAccessor,
+        private NotificationService $notificationService,
     ) {}
 
     /**
@@ -29,13 +25,10 @@ class SendReviewNotification
 
         $authorName = $review->author?->name ?? 'Un utilizator';
 
-        $notification = $this->notificationAccessor->create([
-            'user_id' => $listing->provider_id,
-            'kind' => 'review_received',
-            'message' => "{$authorName} a lăsat o recenzie ({$review->rating}★) la anunțul \"{$listing->title}\".",
-            'isRead' => false,
-        ]);
-
-        NotificationCreated::dispatch($notification);
+        $this->notificationService->createNotification(
+            $listing->provider_id,
+            'review_received',
+            "{$authorName} a lăsat o recenzie ({$review->rating}★) la anunțul \"{$listing->title}\"."
+        );
     }
 }

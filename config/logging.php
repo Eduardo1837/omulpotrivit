@@ -77,7 +77,7 @@ return [
             'driver' => 'stack',
             'channels' => array_values(array_filter([
                 'entities_file',
-                env('LOG_SLACK_WEBHOOK_URL') ? 'entities_slack' : null,
+                env('LOG_ENTITIES_SLACK_WEBHOOK_URL') ? 'entities_slack' : null,
             ])),
             'ignore_exceptions' => true,
         ],
@@ -92,10 +92,10 @@ return [
 
         'entities_slack' => [
             'driver' => 'slack',
-            'url' => env('LOG_SLACK_WEBHOOK_URL'),
+            'url' => env('LOG_ENTITIES_SLACK_WEBHOOK_URL'),
             'username' => env('LOG_SLACK_USERNAME', env('APP_NAME', 'Omul Potrivit').' Logs'),
             'emoji' => env('LOG_SLACK_EMOJI', ':memo:'),
-            'level' => env('LOG_SLACK_LEVEL', 'info'),
+            'level' => env('LOG_ENTITIES_SLACK_LEVEL', 'warning'),
             'replace_placeholders' => true,
         ],
 
