@@ -111,6 +111,19 @@ class UserService
      */
     public function updateUser(int|string $id, array $data, ?int $actingUserId = null): bool
     {
+        if (
+            $actingUserId !== null
+            && (int) $id === $actingUserId
+            && array_key_exists('role', $data)
+            && $data['role'] !== 'admin'
+        ) {
+            Log::warning('Admin attempted self-demotion', [
+                'acting_user_id' => $actingUserId,
+            ]);
+            $this->entityLog->warning(EntityLogService::ENTITY_USER, 'self_demote_blocked', $id, [], $actingUserId);
+            return false;
+        }
+
         if (array_key_exists('password', $data)) {
             if (empty($data['password'])) {
                 unset($data['password']);
@@ -156,6 +169,9 @@ class UserService
             $this->entityLog->warning(EntityLogService::ENTITY_USER, 'self_delete_blocked', $id, [], $actingUserId);
             return false;
         }
+
+        $targetUser = $this->userAccessor->getById($id);
+        $targetUser?->tokens()->delete();
 
         $deleted = $this->userAccessor->delete($id);
 
@@ -255,6 +271,10 @@ class UserService
         $updated = $this->userAccessor->updatePassword($userId, Hash::make($plainPassword), $rememberToken);
 
         if ($updated) {
+            if ($regenerateRememberToken) {
+                $this->userAccessor->getById($userId)?->tokens()->delete();
+            }
+
             $this->invalidateUsersCache([
                 'action' => $regenerateRememberToken ? 'password_reset' : 'password_updated',
                 'user_id' => $userId,
@@ -277,6 +297,14 @@ class UserService
      */
     public function deleteProfile(int|string $userId, ?string $email = null): bool
     {
+        $user = $this->userAccessor->getById($userId);
+        if ($user && $user->role === 'admin') {
+            Log::warning('Admin attempted profile self-deletion', ['user_id' => $userId]);
+            $this->entityLog->warning(EntityLogService::ENTITY_USER, 'self_delete_blocked', $userId, [], (int) $userId);
+            return false;
+        }
+
+        $user?->tokens()->delete();
         $deleted = $this->userAccessor->delete($userId);
 
         if ($deleted) {
@@ -321,5 +349,30 @@ class UserService
         ], $user->id);
 
         return $user;
+    }
+
+    /**
+     * Marchează email-ul utilizatorului ca verificat și invalidează cache-ul.
+     */
+    public function markEmailAsVerified(User $user): bool
+    {
+        $marked = $user->markEmailAsVerified();
+        if ($marked) {
+            $this->invalidateUsersCache([
+                'action' => 'email_verified',
+                'user_id' => $user->id,
+            ]);
+            $this->entityLog->info(EntityLogService::ENTITY_USER, 'email_verified', $user->id, [], $user->id);
+        }
+
+        return $marked;
+    }
+
+    /**
+     * Returnează ruta de destinație după autentificare în funcție de rolul utilizatorului.
+     */
+    public function homeRouteFor(?User $user): string
+    {
+        return $user?->role === 'admin' ? 'admin.dashboard' : 'home';
     }
 }

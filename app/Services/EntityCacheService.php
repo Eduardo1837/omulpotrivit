@@ -57,6 +57,7 @@ class EntityCacheService
     public function getVersion(string $entity): int
     {
         $versionKey = $this->versionKey($entity);
+        Cache::add($versionKey, 1);
         $version = Cache::get($versionKey);
 
         if (!is_int($version) && !(is_numeric($version) && (int) $version >= 1)) {
@@ -84,11 +85,26 @@ class EntityCacheService
      */
     public function invalidate(string $entity, array $context = []): array
     {
-        $dependencies = config("entity_cache.dependencies.{$entity}", []);
-        $targets = array_values(array_unique(array_merge(
-            [$entity],
-            is_array($dependencies) ? $dependencies : []
-        )));
+        $allDependencies = config('entity_cache.dependencies', []);
+        $targets = [];
+        $queue = [$entity];
+
+        while (!empty($queue)) {
+            $current = array_shift($queue);
+            if (in_array($current, $targets, true)) {
+                continue;
+            }
+            $targets[] = $current;
+
+            $deps = $allDependencies[$current] ?? [];
+            if (is_array($deps)) {
+                foreach ($deps as $dep) {
+                    if (!in_array($dep, $targets, true)) {
+                        $queue[] = $dep;
+                    }
+                }
+            }
+        }
 
         $newVersions = [];
         foreach ($targets as $target) {
@@ -132,10 +148,15 @@ class EntityCacheService
     protected function bumpVersion(string $entity): int
     {
         $versionKey = $this->versionKey($entity);
-        $nextVersion = $this->getVersion($entity) + 1;
-        Cache::forever($versionKey, $nextVersion);
+        Cache::add($versionKey, 1);
+        $nextVersion = Cache::increment($versionKey);
 
-        return $nextVersion;
+        if (!is_int($nextVersion) && !is_numeric($nextVersion)) {
+            $nextVersion = $this->getVersion($entity) + 1;
+            Cache::forever($versionKey, $nextVersion);
+        }
+
+        return (int) $nextVersion;
     }
 
     /**

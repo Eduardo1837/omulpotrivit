@@ -14,13 +14,12 @@ class EntityLogService
     public const ENTITY_REVIEW = 'review';
     public const ENTITY_USER = 'user';
 
-    protected const SENSITIVE_KEYS = [
+    protected const SENSITIVE_SUBSTRINGS = [
         'password',
-        'password_confirmation',
-        'current_password',
         'token',
         'secret',
         'api_key',
+        'authorization',
     ];
 
     /**
@@ -78,10 +77,10 @@ class EntityLogService
             : 'info';
 
         $request = app()->bound('request') ? request() : null;
-        $isAuth = auth()->check();
-        $resolvedActorId = $actorId ?? ($isAuth ? auth()->id() : null);
-        $actorRole = $isAuth
-            ? (auth()->user()?->role ?? 'user')
+        $authUser = $request?->user() ?? auth()->user() ?? auth('sanctum')->user();
+        $resolvedActorId = $actorId ?? $authUser?->id;
+        $actorRole = ($authUser !== null && $resolvedActorId === $authUser->id)
+            ? ($authUser->role ?? 'user')
             : ($resolvedActorId !== null ? null : 'guest');
 
         $payload = [
@@ -110,7 +109,7 @@ class EntityLogService
         $sanitized = [];
 
         foreach ($data as $key => $value) {
-            if (is_string($key) && in_array(strtolower($key), self::SENSITIVE_KEYS, true)) {
+            if (is_string($key) && $this->isSensitiveKey($key)) {
                 $sanitized[$key] = '[REDACTED]';
                 continue;
             }
@@ -124,5 +123,17 @@ class EntityLogService
         }
 
         return $sanitized;
+    }
+
+    protected function isSensitiveKey(string $key): bool
+    {
+        $lower = strtolower($key);
+        foreach (self::SENSITIVE_SUBSTRINGS as $needle) {
+            if (str_contains($lower, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

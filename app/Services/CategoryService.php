@@ -29,6 +29,14 @@ class CategoryService
     }
 
     /**
+     * Returnează numărul total de categorii, din cache.
+     */
+    public function countCategories(): int
+    {
+        return $this->getAllCategories()->count();
+    }
+
+    /**
      * Returnează categoriile cu listările active (status = 'activ'), din cache.
      */
     public function getAllCategoriesWithActiveListings(): Collection
@@ -77,6 +85,17 @@ class CategoryService
      */
     public function updateCategory(int|string $id, array $data): bool
     {
+        if (array_key_exists('parent_id', $data) && $data['parent_id'] !== null) {
+            $excludedIds = $this->getSelfAndDescendantIds($id);
+            if (in_array((int) $data['parent_id'], $excludedIds, true)) {
+                Log::warning('Category parent cycle rejected', [
+                    'category_id' => $id,
+                    'parent_id' => $data['parent_id'],
+                ]);
+                return false;
+            }
+        }
+
         $updated = $this->categoryAccessor->update($id, $data);
 
         if ($updated) {
@@ -91,20 +110,49 @@ class CategoryService
     }
 
     /**
-     * Returnează categoriile disponibile ca părinte pentru o categorie dată (excluzând categoria curentă).
+     * Returnează categoriile disponibile ca părinte pentru o categorie dată (excluzând categoria curentă și descendenții ei).
      */
     public function getParentCandidatesFor(int|string $excludeId): Collection
     {
-        return $this->getAllCategories()->reject(fn ($item) => (int) $item->id === (int) $excludeId);
+        $excludedIds = $this->getSelfAndDescendantIds($excludeId);
+        return $this->getAllCategories()->reject(fn ($item) => in_array((int) $item->id, $excludedIds, true));
     }
 
     /**
-     * Șterge o categorie (doar dacă nu are listări neșterse) și invalidează cache-ul.
+     * Returnează ID-ul categoriei și toate ID-urile descendenților săi.
+     *
+     * @return array<int, int>
+     */
+    public function getSelfAndDescendantIds(int|string $rootId): array
+    {
+        $all = $this->getAllCategories();
+        $result = [(int) $rootId];
+        $queue = [(int) $rootId];
+
+        while (!empty($queue)) {
+            $current = array_shift($queue);
+            foreach ($all as $category) {
+                if ((int) ($category->parent_id ?? 0) === $current && !in_array((int) $category->id, $result, true)) {
+                    $result[] = (int) $category->id;
+                    $queue[] = (int) $category->id;
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Șterge o categorie (doar dacă nu are listări sau cereri asociate) și invalidează cache-ul.
      */
     public function deleteCategory(int|string $id): bool
     {
         $category = $this->categoryAccessor->getById($id);
-        if (!$category || $category->listings->isNotEmpty()) {
+        if (
+            !$category
+            || $this->categoryAccessor->hasAnyListings($id)
+            || $this->categoryAccessor->hasServiceRequests($id)
+        ) {
             return false;
         }
 

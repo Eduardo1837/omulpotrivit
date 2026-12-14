@@ -46,6 +46,6 @@ return [
         'categories' => ['listings'],
         'promotion_plans' => ['listings'],
         'reviews' => ['listings'],
-        'users' => ['listings', 'reviews'],
+        'users' => ['listings', 'reviews', 'categories', 'promotion_plans'],
     ],
 ];
