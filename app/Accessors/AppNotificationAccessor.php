@@ -27,6 +27,16 @@ class AppNotificationAccessor
     }
 
     /**
+     * Returnează numărul total de notificări necitite ale utilizatorului.
+     */
+    public function countUnreadByUserId(int|string $userId): int
+    {
+        return AppNotification::where('user_id', $userId)
+            ->where('isRead', false)
+            ->count();
+    }
+
+    /**
      * Marchează o notificare a utilizatorului ca citită.
      */
     public function markAsRead(int|string $id, int|string $userId): bool

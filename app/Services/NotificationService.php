@@ -23,6 +23,14 @@ class NotificationService
     }
 
     /**
+     * Returnează numărul total de notificări necitite ale utilizatorului.
+     */
+    public function countUnread(int|string $userId): int
+    {
+        return $this->notificationAccessor->countUnreadByUserId($userId);
+    }
+
+    /**
      * Creează o notificare și o transmite în timp real fără a bloca fluxul dacă broadcaster-ul este indisponibil.
      */
     public function createNotification(int|string $userId, string $kind, string $message): AppNotification
