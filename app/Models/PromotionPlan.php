@@ -9,6 +9,9 @@ class PromotionPlan extends Model
     protected $fillable = ['name', 'description', 'price', 'currency', 'durationDays', 'maxItems', 'is_hidden', 'is_deleted'];
 
     protected $casts = [
+        'price' => 'decimal:2',
+        'durationDays' => 'integer',
+        'maxItems' => 'integer',
         'is_hidden' => 'boolean',
         'is_deleted' => 'boolean',
     ];

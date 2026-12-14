@@ -54,4 +54,14 @@ class Listing extends Model
             ->orderBy('sort_order')
             ->orderBy('id');
     }
+
+    public function promotions()
+    {
+        return $this->hasMany(Promotion::class, 'listing_id');
+    }
+
+    public function statEvents()
+    {
+        return $this->hasMany(StatEvent::class, 'listing_id');
+    }
 }
