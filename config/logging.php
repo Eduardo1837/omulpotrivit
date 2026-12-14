@@ -95,7 +95,7 @@ return [
             'url' => env('LOG_ENTITIES_SLACK_WEBHOOK_URL'),
             'username' => env('LOG_SLACK_USERNAME', env('APP_NAME', 'Omul Potrivit').' Logs'),
             'emoji' => env('LOG_SLACK_EMOJI', ':memo:'),
-            'level' => env('LOG_ENTITIES_SLACK_LEVEL', 'warning'),
+            'level' => env('LOG_ENTITIES_SLACK_LEVEL', 'info'),
             'replace_placeholders' => true,
         ],
 

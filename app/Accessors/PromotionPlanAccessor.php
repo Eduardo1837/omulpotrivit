@@ -177,7 +177,7 @@ class PromotionPlanAccessor
         $promotion = Promotion::where('user_id', $userId)
             ->where('status', 'ACTIVE')
             ->where($notExpired)
-            ->whereHas('listing', fn ($q) => $q->where('status', 'activ'))
+            ->whereHas('listing', fn ($q) => $q->where('status', '!=', 'deleted'))
             ->latest('id')
             ->first();
 

@@ -27,6 +27,14 @@ class ListingImageAccessor
     }
 
     /**
+     * Numără imaginile atașate unei listări.
+     */
+    public function countByListingId(int|string $listingId): int
+    {
+        return ListingImage::where('listing_id', $listingId)->count();
+    }
+
+    /**
      * Salvează o listă de căi de imagini pentru o listare.
      */
     public function createMany(int|string $listingId, array $paths): void
