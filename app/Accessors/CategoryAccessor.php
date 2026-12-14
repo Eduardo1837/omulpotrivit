@@ -50,6 +50,21 @@ class CategoryAccessor
         return $category ? $category->update($data) : false;
     }
 
+    public function hasAnyListings(int|string $id): bool
+    {
+        $category = Category::find($id);
+        return $category ? $category->listings()->exists() : false;
+    }
+
+    /**
+     * Verifică dacă există cereri de servicii asociate categoriei.
+     */
+    public function hasServiceRequests(int|string $id): bool
+    {
+        $category = Category::find($id);
+        return $category ? $category->hasMany(\App\Models\ServiceRequest::class, 'category_id')->exists() : false;
+    }
+
     /**
      * Șterge o categorie după ID.
      */

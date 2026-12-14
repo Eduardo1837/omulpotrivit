@@ -3,7 +3,9 @@
 namespace App\Accessors;
 
 use App\Models\Listing;
+use App\Models\Promotion;
 use App\Models\PromotionPlan;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class ListingAccessor
@@ -53,7 +55,7 @@ class ListingAccessor
      */
     public function getActiveAll(): Collection
     {
-        $query = Listing::with(['category', 'images'])->where('status', 'activ');
+        $query = Listing::with(['category', 'provider', 'images'])->where('status', 'activ');
         return $this->applyPlanPriorityOrder($query)->get();
     }
 
@@ -62,7 +64,7 @@ class ListingAccessor
      */
     public function getActiveHomeListings(int $limit = 6): Collection
     {
-        $query = Listing::with(['category', 'images'])->where('status', 'activ');
+        $query = Listing::with(['category', 'provider', 'images'])->where('status', 'activ');
         return $this->applyPlanPriorityOrder($query)->take($limit)->get();
     }
 
@@ -101,7 +103,7 @@ class ListingAccessor
      */
     public function getActiveByCategoryId(int|string $categoryId): Collection
     {
-        $query = Listing::with('category')
+        $query = Listing::with(['category', 'provider', 'images'])
             ->where('status', 'activ')
             ->where('category_id', $categoryId);
         return $this->applyPlanPriorityOrder($query)->get();
@@ -129,9 +131,9 @@ class ListingAccessor
     }
 
     /**
-     * Numără listările unui utilizator.
+     * Query de bază pentru listările neșterse ale unui utilizator.
      */
-    public function countByUserId(int|string $userId, bool $activeOnly = true): int
+    protected function userListingsQuery(int|string $userId, bool $activeOnly = true, ?bool $isFeatured = null): Builder
     {
         $query = Listing::where('provider_id', $userId)
             ->where('status', '!=', 'deleted');
@@ -140,7 +142,19 @@ class ListingAccessor
             $query->where('status', 'activ');
         }
 
-        return $query->count();
+        if ($isFeatured !== null) {
+            $query->where('is_featured', $isFeatured);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Numără listările unui utilizator (opțional filtrate după is_featured).
+     */
+    public function countByUserId(int|string $userId, bool $activeOnly = true, ?bool $isFeatured = null): int
+    {
+        return $this->userListingsQuery($userId, $activeOnly, $isFeatured)->count();
     }
 
     /**
@@ -148,15 +162,7 @@ class ListingAccessor
      */
     public function countFreeByUserId(int|string $userId, bool $activeOnly = true): int
     {
-        $query = Listing::where('provider_id', $userId)
-            ->where('status', '!=', 'deleted')
-            ->where('is_featured', false);
-
-        if ($activeOnly) {
-            $query->where('status', 'activ');
-        }
-
-        return $query->count();
+        return $this->countByUserId($userId, $activeOnly, false);
     }
 
     /**
@@ -164,10 +170,7 @@ class ListingAccessor
      */
     public function hasFeaturedByUserId(int|string $userId): bool
     {
-        return Listing::where('provider_id', $userId)
-            ->where('status', 'activ')
-            ->where('is_featured', true)
-            ->exists();
+        return $this->userListingsQuery($userId, true, true)->exists();
     }
 
     /**
@@ -175,15 +178,7 @@ class ListingAccessor
      */
     public function countFeaturedByUserId(int|string $userId, bool $activeOnly = true): int
     {
-        $query = Listing::where('provider_id', $userId)
-            ->where('status', '!=', 'deleted')
-            ->where('is_featured', true);
-
-        if ($activeOnly) {
-            $query->where('status', 'activ');
-        }
-
-        return $query->count();
+        return $this->countByUserId($userId, $activeOnly, true);
     }
 
     /**
@@ -218,15 +213,18 @@ class ListingAccessor
     public function markAsDeleted(int|string $id): bool
     {
         $listing = Listing::where('status', '!=', 'deleted')->find($id);
-        return $listing ? $listing->update(['status' => 'deleted', 'is_featured' => false]) : false;
-    }
+        if (!$listing) {
+            return false;
+        }
 
-    /**
-     * Șterge o listare după ID.
-     */
-    public function delete(int|string $id): bool
-    {
-        return (bool) Listing::destroy($id);
+        $updated = $listing->update(['status' => 'deleted', 'is_featured' => false]);
+        if ($updated) {
+            Promotion::where('listing_id', $id)
+                ->where('status', 'ACTIVE')
+                ->update(['status' => 'REPLACED', 'endsAt' => now()]);
+        }
+
+        return $updated;
     }
 
     /**

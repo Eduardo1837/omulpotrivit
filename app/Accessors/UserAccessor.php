@@ -4,6 +4,7 @@ namespace App\Accessors;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 
 class UserAccessor
 {
@@ -12,7 +13,9 @@ class UserAccessor
      */
     public function getAllWithListings(): Collection
     {
-        return User::with('listings')->get();
+        return User::with([
+            'listings' => fn ($q) => $q->where('status', '!=', 'deleted'),
+        ])->get();
     }
 
     /**
@@ -82,7 +85,7 @@ class UserAccessor
             return null;
         }
 
-        $user->fill($data);
+        $user->fill(Arr::only($data, ['name', 'email', 'phone', 'city', 'avatarUrl']));
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;
         }
