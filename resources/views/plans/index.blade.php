@@ -171,25 +171,19 @@
         }
 
         function updatePlanBadges(plan) {
-            if (!plan) return;
+            if (!plan || {{ ($isAdminPreview ?? false) ? 'true' : 'false' }}) return;
             const isPaid = Number(plan.price) > 0;
             const label = isPaid ? `★ ${plan.name}` : plan.name;
 
-            const pageBadge = document.getElementById('page-plan-badge');
-            if (pageBadge) {
-                pageBadge.textContent = label;
-                pageBadge.className = isPaid
-                    ? 'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200'
-                    : 'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-700 border border-gray-200';
-            }
-
-            const navBadge = document.getElementById('nav-plan-badge');
-            if (navBadge) {
-                navBadge.textContent = label;
-                navBadge.className = isPaid
-                    ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200'
-                    : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-gray-100 text-gray-600 border border-gray-200';
-            }
+            ['page-plan-badge', 'nav-plan-badge', 'mobile-plan-badge'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.textContent = label;
+                const sizeCls = id === 'page-plan-badge' ? 'px-3 py-1 text-xs' : 'px-2 py-0.5 text-[11px]';
+                el.className = isPaid
+                    ? `inline-flex items-center gap-1 ${sizeCls} rounded-full font-bold bg-amber-100 text-amber-800 border border-amber-200`
+                    : `inline-flex items-center gap-1 ${sizeCls} rounded-full font-bold bg-gray-100 text-gray-600 border border-gray-200`;
+            });
 
             const dropdownBadge = document.getElementById('dropdown-plan-badge');
             if (dropdownBadge) {
@@ -219,7 +213,10 @@
             document.getElementById('paymentPortalModal').classList.remove('hidden');
         }
 
+        let isPaymentProcessing = false;
+
         function closePaymentModal() {
+            if (isPaymentProcessing) return;
             pendingPaymentPlan = null;
             document.getElementById('paymentPortalModal').classList.add('hidden');
         }
@@ -243,17 +240,20 @@
         }
 
         async function processMockPayment() {
-            if (!pendingPaymentPlan) return;
+            const plan = pendingPaymentPlan;
+            if (!plan || isPaymentProcessing) return;
+            isPaymentProcessing = true;
             const btn = document.getElementById('confirmPaymentBtn');
             btn.disabled = true;
             btn.textContent = 'Se procesează plata...';
 
             await new Promise(resolve => setTimeout(resolve, 650));
-            const planId = pendingPaymentPlan.id;
-            const planName = pendingPaymentPlan.name;
+            const planId = plan.id;
+            const planName = plan.name;
             const method = selectedPaymentMethod;
 
             const success = await commitPlanSelection(planId, method);
+            isPaymentProcessing = false;
             if (success) {
                 document.getElementById('paymentFormState').classList.add('hidden');
                 document.getElementById('paymentSuccessText').textContent = `Planul „${planName}” este acum activ pe contul tău.`;
@@ -268,6 +268,10 @@
         }
 
         function activatePlan(planId) {
+            if ({{ ($isAdminPreview ?? false) ? 'true' : 'false' }}) {
+                showPlanFeedback('Previzualizare admin: administratorii nu pot achiziționa planuri.', true);
+                return;
+            }
             const plan = loadedPlans.find(p => Number(p.id) === Number(planId));
             if (plan && Number(plan.price) > 0) {
                 openPaymentModal(plan);

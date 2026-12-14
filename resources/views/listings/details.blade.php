@@ -140,7 +140,7 @@
                     </div>
 
                     @php
-                        $userHasReview = auth()->check() && $reviews->contains('author_id', auth()->id());
+                        $userHasReview = $userHasReview ?? (auth()->check() && $reviews->contains('author_id', auth()->id()));
                     @endphp
 
                     <!-- Action Bar -->
@@ -149,13 +149,15 @@
                             &larr; Înapoi la lista de anunțuri
                         </a>
 
-                        @auth
-                            @if(auth()->id() !== (int) ($listing->providerId ?? 0))
-                                <a id="leave-review-btn" href="#leave-review" class="{{ $userHasReview ? 'hidden ' : '' }}inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-sm shadow-sm transition">
-                                    ★ Lasă o recenzie
-                                </a>
-                            @endif
-                        @endauth
+                        @if(!($isAdminPreview ?? false))
+                            @auth
+                                @if(auth()->id() !== (int) ($listing->providerId ?? 0))
+                                    <a id="leave-review-btn" href="#leave-review" class="{{ $userHasReview ? 'hidden ' : '' }}inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-sm shadow-sm transition">
+                                        ★ Lasă o recenzie
+                                    </a>
+                                @endif
+                            @endauth
+                        @endif
                     </div>
                 </div>
             </div>
@@ -177,9 +179,10 @@
                     </div>
                 </div>
 
-                @auth
-                    @if(auth()->id() !== (int) ($listing->providerId ?? 0))
-                        <form id="leave-review" action="{{ route('reviews.store') }}" method="POST" class="{{ $userHasReview ? 'hidden ' : '' }}bg-gray-50 rounded-xl p-4 md:p-5 border border-gray-200/80 space-y-4">
+                @if(!($isAdminPreview ?? false))
+                    @auth
+                        @if(auth()->id() !== (int) ($listing->providerId ?? 0))
+                            <form id="leave-review" action="{{ route('reviews.store') }}" method="POST" class="{{ $userHasReview ? 'hidden ' : '' }}bg-gray-50 rounded-xl p-4 md:p-5 border border-gray-200/80 space-y-4">
                         @csrf
                         <input type="hidden" name="listing_id" value="{{ $listing->id }}">
                         <input type="hidden" name="redirect_to_listing" value="1">
@@ -216,8 +219,9 @@
                                 </button>
                             </div>
                         </form>
-                    @endif
-                @endauth
+                        @endif
+                    @endauth
+                @endif
 
                 <div id="reviews-list-container" class="space-y-4">
                     @forelse($reviews as $review)
@@ -410,7 +414,7 @@
 
                 const refreshListingDetails = async () => {
                     try {
-                        const response = await fetch(`/api/listings/${listingId}`, {
+                        const response = await fetch(`/api/listings/${listingId}?track=0`, {
                             headers: {
                                 'Accept': 'application/json',
                                 'Cache-Control': 'no-cache',
@@ -593,17 +597,18 @@
                     });
                 }
 
-                document.addEventListener('click', (event) => {
-                    const thumb = event.target.closest('[data-gallery-src]');
-                    if (!thumb) return;
-                    const mainImg = document.getElementById('gallery-main-image');
-                    if (mainImg) {
-                        mainImg.src = thumb.getAttribute('data-gallery-src') || '';
-                    }
-                });
-
                 refreshListingDetails();
             });
         </script>
     @endif
+    <script>
+        document.addEventListener('click', (event) => {
+            const thumb = event.target.closest('[data-gallery-src]');
+            if (!thumb) return;
+            const mainImg = document.getElementById('gallery-main-image');
+            if (mainImg) {
+                mainImg.src = thumb.getAttribute('data-gallery-src') || '';
+            }
+        });
+    </script>
 </x-app-layout>

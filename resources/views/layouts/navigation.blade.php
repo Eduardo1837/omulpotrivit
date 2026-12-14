@@ -24,9 +24,11 @@
                         {{ __('Anunțurile mele') }}
                     </x-nav-link>
 
-                    <x-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
-                        + {{ __('Publică Anunț') }}
-                    </x-nav-link>
+                    @if(Auth::user()?->role !== 'admin')
+                        <x-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
+                            + {{ __('Publică Anunț') }}
+                        </x-nav-link>
+                    @endif
 
                     @if(Auth::user()?->role === 'admin')
                         <x-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.*')" class="text-indigo-600 font-semibold">
@@ -41,7 +43,7 @@
 
             <!-- Notifications Bell & Settings Dropdown -->
             <div class="hidden sm:flex sm:items-center sm:ms-6 gap-3">
-                <div x-data="notificationsBell({{ Auth::id() ?? 'null' }})" x-init="init()" @click.outside="openBell = false" class="relative">
+                <div x-data="notificationsBell({{ Auth::id() ?? 'null' }})" @click.outside="openBell = false" class="relative">
                     <button type="button"
                             @click="toggleBell()"
                             aria-label="Notificări"
@@ -188,9 +190,11 @@
                 {{ __('Anunțurile mele') }}
             </x-responsive-nav-link>
 
-            <x-responsive-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
-                + {{ __('Publică Anunț') }}
-            </x-responsive-nav-link>
+            @if(Auth::user()?->role !== 'admin')
+                <x-responsive-nav-link :href="route('listings.create')" :active="request()->routeIs('listings.create')" class="text-emerald-600 font-semibold">
+                    + {{ __('Publică Anunț') }}
+                </x-responsive-nav-link>
+            @endif
 
             @if(Auth::user()?->role === 'admin')
                 <x-responsive-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.*')" class="text-indigo-600 font-semibold bg-indigo-50/50">
@@ -207,7 +211,7 @@
                     <div class="font-medium text-sm text-gray-500">{{ Auth::user()->email }}</div>
                 </div>
                 @if(Auth::user()?->role !== 'admin')
-                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold {{ ($currentUserPlan && (float) $currentUserPlan->price > 0) ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-gray-100 text-gray-600 border border-gray-200' }}">
+                    <span id="mobile-plan-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold {{ ($currentUserPlan && (float) $currentUserPlan->price > 0) ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-gray-100 text-gray-600 border border-gray-200' }}">
                         {{ ($currentUserPlan && (float) $currentUserPlan->price > 0) ? '★ ' : '' }}{{ $currentUserPlan?->name ?? 'Gratuit' }}
                     </span>
                 @endif
