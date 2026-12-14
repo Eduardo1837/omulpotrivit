@@ -27,16 +27,7 @@ class PlanController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-            'price' => 'required|numeric|min:0',
-            'currency' => 'required|string|max:10',
-            'durationDays' => 'required|integer|min:0',
-            'maxItems' => 'nullable|integer|min:1',
-        ]);
-
-        $this->promotionPlanService->createPromotionPlan($validated);
+        $this->promotionPlanService->createPromotionPlan($this->validatedPlanData($request));
 
         return redirect()->route('admin.plans.index')->with('success', 'Planul de promovare a fost creat cu succes.');
     }
@@ -58,18 +49,23 @@ class PlanController extends Controller
             abort(404);
         }
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-            'price' => 'required|numeric|min:0',
-            'currency' => 'required|string|max:10',
-            'durationDays' => 'required|integer|min:0',
-            'maxItems' => 'nullable|integer|min:1',
-        ]);
-
-        $this->promotionPlanService->updatePromotionPlan($id, $validated);
+        if (!$this->promotionPlanService->updatePromotionPlan($id, $this->validatedPlanData($request))) {
+            return back()->withInput()->with('error', 'Planul de promovare nu a putut fi actualizat.');
+        }
 
         return redirect()->route('admin.plans.index')->with('success', 'Planul de promovare a fost actualizat cu succes.');
+    }
+
+    protected function validatedPlanData(Request $request): array
+    {
+        return $request->validate([
+            'name' => 'required|string|max:255',
+            'description' => 'nullable|string|max:1000',
+            'price' => 'required|numeric|min:0|max:99999999.99',
+            'currency' => 'required|string|max:10',
+            'durationDays' => 'required|integer|min:0|max:3650',
+            'maxItems' => 'nullable|integer|min:1',
+        ]);
     }
 
     public function toggleVisibility(int|string $id)

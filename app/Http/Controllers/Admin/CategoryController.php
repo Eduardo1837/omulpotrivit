@@ -65,7 +65,9 @@ class CategoryController extends Controller
             'parent_id' => 'nullable|exists:categories,id|not_in:' . $id,
         ]);
 
-        $this->categoryService->updateCategory($id, $validated);
+        if (!$this->categoryService->updateCategory($id, $validated)) {
+            return back()->withInput()->with('error', 'Invalid category parent hierarchy.');
+        }
 
         return redirect()->route('admin.categories.index')->with('success', 'Category updated successfully.');
     }

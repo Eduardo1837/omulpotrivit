@@ -43,7 +43,7 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:users,email',
+            'email' => 'required|string|lowercase|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
             'role' => 'required|in:admin,user',
             'city' => 'nullable|string|max:255',
@@ -73,12 +73,14 @@ class UserController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:users,email,' . $id,
+            'email' => 'required|string|lowercase|email|max:255|unique:users,email,' . $id,
             'role' => 'required|in:admin,user',
             'city' => 'nullable|string|max:255',
         ]);
 
-        $this->userService->updateUser($id, $validated, auth()->id());
+        if (!$this->userService->updateUser($id, $validated, auth()->id())) {
+            return back()->withInput()->with('error', 'Failed to update user (you cannot demote yourself).');
+        }
 
         return redirect()->route('admin.users.index')->with('success', 'User updated successfully.');
     }

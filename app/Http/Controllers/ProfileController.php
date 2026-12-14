@@ -46,6 +46,10 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+        if ($user->role === 'admin') {
+            return Redirect::route('profile.edit')->with('error', 'Administratorii nu își pot șterge propriul cont din profil.');
+        }
+
         $userId = $user->id;
         $userEmail = $user->email;
 
