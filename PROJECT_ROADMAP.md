@@ -118,7 +118,7 @@
 - `console.php` — Default `inspire` Artisan command.
 
 ### `database/`
-- `migrations/` — 19 migrations (3 Laravel base tables, 12 domain/feature tables, 2 schema modification migrations, `personal_access_tokens`).
+- `migrations/` — 23 migrations (3 Laravel base tables, 12 domain/feature tables, 3 schema/index modification migrations, `personal_access_tokens`).
 - `seeders/` — `DatabaseSeeder.php` orchestrating `UserSeeder.php`, `CategorySeeder.php`, `ListingSeeder.php`, and `ReviewSeeder.php`.
 - `factories/UserFactory.php` — Standard user factory.
 - `database.sqlite` — Local SQLite database file.
@@ -128,7 +128,7 @@
 - `views/` — Blade templates (see Section 7 for the full view map).
 
 ### `tests/`
-- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/EntityLoggingTest.php` (verifies dedicated `entities` daily channel, structured entity operation logs across all 5 entities, Breeze hooks, and sensitive-field redaction), `Feature/Auth/*` (Breeze default test suite).
+- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/EntityLoggingTest.php` (verifies dedicated `entities` daily channel, structured entity operation logs across all 5 entities, Breeze hooks, and sensitive-field redaction), `Feature/SecurityAndRegressionTest.php` (verifies SPA logout, promotion/quota/image-cap guards, category cycle/delete protection, admin self-protection, and notification unread counts), `Feature/Auth/*` (Breeze default test suite).
 
 ### Root Configuration & Docs
 - `config/entity_cache.php` (per-entity TTLs and cross-entity cache invalidation dependencies), `config/logging.php` (includes dedicated daily `entities` channel), `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide).
@@ -365,7 +365,7 @@ Transforms a `Listing` model into a localized Romanian JSON payload:
 | `reviews/create.blade.php` | `<x-app-layout>` (Tailwind) + client-side `fetch('/api/listings', 'POST /api/listings/{id}/reviews')` | `ReviewController@create` |
 | `laborator.blade.php` | `<x-app-layout>` (Tailwind) | `GET /laborator` |
 | `admin/dashboard.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@dashboard` |
-| `admin/users/index.blade.php`, `admin/users/create.blade.php`, `admin/users/edit.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@index`, `createUser`, `edit` |
+| `admin/users/index.blade.php`, `admin/users/create.blade.php`, `admin/users/edit.blade.php`, `admin/users/_form.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `Admin\UserController@index`, `create`, `edit` |
 | `admin/listings/index.blade.php`, `admin/listings/edit.blade.php`, `admin/listings/reviews.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@listingsIndex`, `editListing`, `listingReviews` |
 | `admin/categories/index.blade.php`, `admin/categories/create.blade.php`, `admin/categories/edit.blade.php` | `<x-app-layout>` + `<x-admin-nav>` | `AdminController@categoriesIndex`, `createCategory`, `editCategory` |
 | `dashboard.blade.php` | `<x-app-layout>` (Tailwind) | *Currently unused* (`GET /dashboard` redirects to `admin.dashboard` or `home`) |
