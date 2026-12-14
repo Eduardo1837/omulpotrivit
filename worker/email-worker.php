@@ -19,6 +19,7 @@ require __DIR__ . DIRECTORY_SEPARATOR . 'PromotionEmailProcessor.php';
 
 use App\Services\RabbitMqPublisherService;
 use Dotenv\Dotenv;
+use PhpAmqpLib\Exception\AMQPTimeoutException;
 use PhpAmqpLib\Message\AMQPMessage;
 use Worker\PromotionEmailProcessor;
 
@@ -44,7 +45,8 @@ $rabbitConfig = [
     'vhost' => (string) $env('RABBITMQ_VHOST', '/'),
     'ssl' => filter_var($env('RABBITMQ_SSL', false), FILTER_VALIDATE_BOOLEAN),
     'connection_timeout' => (float) $env('RABBITMQ_CONNECTION_TIMEOUT', 5.0),
-    'read_write_timeout' => 0.0,
+    'read_write_timeout' => 130.0,
+    'heartbeat' => 60,
 ];
 
 $queue = (string) $env('RABBITMQ_EMAIL_QUEUE', 'omulpotrivit.emails');
@@ -134,7 +136,12 @@ $channel->basic_consume($queue, '', false, false, false, false, $callback);
 
 try {
     while (count($channel->callbacks) > 0) {
-        $channel->wait();
+        try {
+            $channel->wait(null, false, 30);
+        } catch (AMQPTimeoutException) {
+            // Idle poll interval elapsed; check heartbeat and continue waiting for messages.
+            $connection->checkHeartBeat();
+        }
     }
 } catch (Throwable $e) {
     fwrite(STDERR, "[Worker][STOP] Worker loop terminated: {$e->getMessage()}\n");

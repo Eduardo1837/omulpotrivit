@@ -103,6 +103,7 @@ class RabbitMqPublisherService
                 'ssl' => $isSsl,
                 'connection_timeout' => (float) ($config['connection_timeout'] ?? 3.0),
                 'read_write_timeout' => (float) ($config['read_write_timeout'] ?? 3.0),
+                'heartbeat' => (int) ($config['heartbeat'] ?? 0),
             ];
         }
 
@@ -115,6 +116,7 @@ class RabbitMqPublisherService
             'ssl' => (bool) ($config['ssl'] ?? false),
             'connection_timeout' => (float) ($config['connection_timeout'] ?? 3.0),
             'read_write_timeout' => (float) ($config['read_write_timeout'] ?? 3.0),
+            'heartbeat' => (int) ($config['heartbeat'] ?? 0),
         ];
     }
 
@@ -139,6 +141,7 @@ class RabbitMqPublisherService
                 [
                     'connection_timeout' => $params['connection_timeout'],
                     'read_write_timeout' => $params['read_write_timeout'],
+                    'heartbeat' => $params['heartbeat'],
                 ]
             );
         }
@@ -154,7 +157,10 @@ class RabbitMqPublisherService
             null,
             'en_US',
             $params['connection_timeout'],
-            $params['read_write_timeout']
+            $params['read_write_timeout'],
+            null,
+            false,
+            $params['heartbeat']
         );
     }
 }
