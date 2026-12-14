@@ -34,6 +34,10 @@ class PlanController extends Controller
      */
     public function select(Request $request): JsonResponse
     {
+        if ($request->user()?->role === 'admin') {
+            return response()->json(['message' => 'Administratorii nu pot selecta planuri de promovare.'], 403);
+        }
+
         $userId = (int) $request->user()->id;
 
         $validated = $request->validate([
@@ -48,6 +52,9 @@ class PlanController extends Controller
         }
 
         $quotas = $this->listingService->getUserQuotas($userId);
+        if (!empty($quotas['current_plan'])) {
+            $quotas['current_plan'] = (new PromotionPlanResource($quotas['current_plan']))->resolve();
+        }
 
         return response()->json([
             'message' => "Planul „{$plan->name}” a fost activat pentru contul tău.",

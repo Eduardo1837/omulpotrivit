@@ -24,17 +24,20 @@ class ListingViewModel
 
     public function __construct(Listing $listing)
     {
+        $provider = $listing->relationLoaded('provider') ? $listing->provider : null;
         $this->id = $listing->id;
         $this->providerId = (int) $listing->provider_id;
-        $this->providerName = $listing->provider?->name ?? 'Furnizor';
-        $this->providerPhone = $listing->provider?->phone ?: null;
-        $this->providerEmail = $listing->provider?->email ?: null;
+        $this->providerName = $provider?->name ?? 'Furnizor';
+        $this->providerPhone = $provider?->phone ?: null;
+        $this->providerEmail = $provider?->email ?: null;
         $this->title = $listing->title;
         $this->description = $listing->description;
-        $this->priceFormatted = number_format($listing->price, 2) . ' RON';
+        $this->priceFormatted = number_format((float) $listing->price, 2) . ' RON';
         $this->priceType = ucfirst($listing->priceType ?? 'fix');
         $this->city = $listing->city ?? 'Nespecificat';
-        $this->categoryName = $listing->category ? $listing->category->name : 'Fără categorie';
+        $this->categoryName = $listing->relationLoaded('category') && $listing->category
+            ? $listing->category->name
+            : 'Fără categorie';
         $this->isFeatured = (bool) $listing->is_featured;
         $this->status = ucfirst($listing->status ?? 'activ');
         $this->images = $listing->relationLoaded('images')

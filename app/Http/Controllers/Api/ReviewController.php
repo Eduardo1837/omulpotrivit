@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ReviewResource;
 use App\Services\ReviewService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -53,11 +54,15 @@ class ReviewController extends Controller
             'comment' => ['required', 'string', 'max:1000'],
         ]);
 
-        $review = $this->reviewService->createReview([
-            'listing_id' => (int) $id,
-            'rating' => (int) $validated['rating'],
-            'comment' => $validated['comment'],
-        ], $authorId);
+        try {
+            $review = $this->reviewService->createReview([
+                'listing_id' => (int) $id,
+                'rating' => (int) $validated['rating'],
+                'comment' => $validated['comment'],
+            ], $authorId);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json(['message' => 'Ai lăsat deja o recenzie pentru acest anunț.'], 422);
+        }
         $review->setRelation('author', $request->user());
 
         return response()->json([
