@@ -2,18 +2,25 @@
 
 namespace Tests\Feature;
 
+use App\Events\ListingPromoted;
+use App\Models\AppNotification;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\PromotionPlan;
 use App\Models\Review;
+use App\Models\StatEvent;
 use App\Models\User;
 use App\Services\CategoryService;
 use App\Services\EntityCacheService;
+use App\Services\ListingAnalyticsService;
 use App\Services\ListingService;
+use App\Services\NotificationService;
 use App\Services\ReviewService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 class ServiceLayerComplexityTest extends TestCase
@@ -198,5 +205,67 @@ class ServiceLayerComplexityTest extends TestCase
         $this->assertCount(1, $publicReviews);
         $this->assertEquals($visible->id, $publicReviews->first()->id);
         $this->assertTrue((bool) Review::find($hidden->id)->is_hidden);
+    }
+
+    public function test_listing_promoted_listener_error_is_logged_and_does_not_stop_other_listeners(): void
+    {
+        Log::spy();
+
+        $user = User::factory()->create();
+        $category = Category::create(['name' => 'Event Test Category', 'description' => 'Desc']);
+        $listing = Listing::create([
+            'provider_id' => $user->id,
+            'category_id' => $category->id,
+            'title' => 'Promoted Listing With Faulty Notification',
+            'description' => 'Desc',
+            'price' => 199,
+            'priceType' => 'fix',
+            'city' => 'Suceava',
+            'status' => 'activ',
+            'is_featured' => true,
+        ]);
+
+        // Case 1: NotificationService fails -> error is logged, RecordPromotionStatEvent still runs
+        $failingNotificationService = Mockery::mock(NotificationService::class);
+        $failingNotificationService
+            ->shouldReceive('createNotification')
+            ->once()
+            ->andThrow(new RuntimeException('Notification channel unavailable'));
+        $this->app->instance(NotificationService::class, $failingNotificationService);
+
+        ListingPromoted::dispatch($listing, $user->id, null);
+
+        $this->assertDatabaseHas('stat_events', [
+            'listing_id' => $listing->id,
+            'viewer_id' => $user->id,
+            'eventType' => 'promovare',
+        ]);
+        $this->assertSame(0, AppNotification::where('user_id', $user->id)->count());
+
+        Log::shouldHaveReceived('error')->withArgs(function (string $message, array $context) use ($listing) {
+            return $message === 'SendPromotionNotification listener failed'
+                && ($context['listing_id'] ?? null) === $listing->id
+                && ($context['error'] ?? null) === 'Notification channel unavailable';
+        })->once();
+
+        // Case 2: ListingAnalyticsService fails -> error is logged, SendPromotionNotification still runs
+        $this->app->forgetInstance(NotificationService::class);
+        $failingAnalyticsService = Mockery::mock(ListingAnalyticsService::class);
+        $failingAnalyticsService
+            ->shouldReceive('recordPromotionEvent')
+            ->once()
+            ->andThrow(new RuntimeException('Analytics store unavailable'));
+        $this->app->instance(ListingAnalyticsService::class, $failingAnalyticsService);
+
+        ListingPromoted::dispatch($listing, $user->id, null);
+
+        $this->assertSame(1, AppNotification::where('user_id', $user->id)->where('kind', 'listing_promoted')->count());
+        $this->assertSame(1, StatEvent::where('listing_id', $listing->id)->where('eventType', 'promovare')->count());
+
+        Log::shouldHaveReceived('error')->withArgs(function (string $message, array $context) use ($listing) {
+            return $message === 'RecordPromotionStatEvent listener failed'
+                && ($context['listing_id'] ?? null) === $listing->id
+                && ($context['error'] ?? null) === 'Analytics store unavailable';
+        })->once();
     }
 }
