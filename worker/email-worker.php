@@ -140,7 +140,7 @@ try {
             $channel->wait(null, false, 30);
         } catch (AMQPTimeoutException) {
             // Idle poll interval elapsed; check heartbeat and continue waiting for messages.
-            $connection->checkHeartBeat();
+            $connection->getIO()->check_heartbeat();
         }
     }
 } catch (Throwable $e) {
