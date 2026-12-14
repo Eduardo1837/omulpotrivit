@@ -36,7 +36,7 @@
             <div id="edit-listing-feedback" class="hidden mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm font-medium"></div>
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl border border-gray-200/80 p-6 md:p-8">
-                <form id="edit-listing-form" action="{{ route('listings.update', $listing->id) }}" method="POST" class="space-y-6">
+                <form id="edit-listing-form" action="{{ route('listings.update', $listing->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                     @csrf
 
                     <div>
@@ -99,13 +99,15 @@
                         <div id="images-preview" class="mt-3 grid grid-cols-3 sm:grid-cols-4 gap-3 hidden"></div>
                     </div>
 
-                    <div class="pt-2">
-                        <label class="inline-flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" id="is_featured" name="is_featured" value="1" {{ old('is_featured', $listing->is_featured) ? 'checked' : '' }}
-                                   class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
-                            <span class="text-sm font-medium text-gray-700">Marchează ca Anunț Promovat (Featured)</span>
-                        </label>
-                    </div>
+                    @if(auth()->user()?->role === 'admin')
+                        <div class="pt-2">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="is_featured" name="is_featured" value="1" {{ old('is_featured', $listing->is_featured) ? 'checked' : '' }}
+                                       class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
+                                <span class="text-sm font-medium text-gray-700">Marchează ca Anunț Promovat (Featured)</span>
+                            </label>
+                        </div>
+                    @endif
 
                     <div class="flex items-center justify-between pt-6 border-t border-gray-100">
                         <a href="{{ route('listings.my') }}" class="text-sm font-semibold text-gray-600 hover:text-gray-900 transition">
@@ -264,7 +266,10 @@
                         formData.append('priceType', document.getElementById('priceType')?.value ?? 'fix');
                         formData.append('city', document.getElementById('city')?.value ?? '');
                         formData.append('category_id', categorySelect?.value ?? '');
-                        formData.append('is_featured', document.getElementById('is_featured')?.checked ? '1' : '0');
+                        const featuredCheckbox = document.getElementById('is_featured');
+                        if (featuredCheckbox) {
+                            formData.append('is_featured', featuredCheckbox.checked ? '1' : '0');
+                        }
 
                         const selectedFiles = Array.from(imagesInput?.files || []);
                         const webpFiles = await Promise.all(selectedFiles.map((file) => window.convertImageToWebp(file)));

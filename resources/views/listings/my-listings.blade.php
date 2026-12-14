@@ -10,12 +10,14 @@
                 </p>
             </div>
 
-            <a href="{{ route('listings.create') }}" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-sm shadow-sm transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                </svg>
-                Publică Anunț Nou
-            </a>
+            @if(auth()->user()?->role !== 'admin')
+                <a href="{{ route('listings.create') }}" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-sm shadow-sm transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    Publică Anunț Nou
+                </a>
+            @endif
         </div>
     </x-slot>
 
@@ -166,7 +168,7 @@
                                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                                     <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
                                         <div class="text-xs text-gray-500 font-medium">Afișări Pagina Principală</div>
-                                        <div id="stat-impressions-{{ $listing->id }}" class="text-2xl font-black text-indigo-600 mt-1">—</div>
+                                        <div id="stat-impressions-{{ $listing->id }}" class="text-2xl font-black text-indigo-600 mt-1">{{ ($isAdminPreview ?? false) ? '412' : '—' }}</div>
                                         <div class="text-xs text-gray-400 mt-1">Apariții în Top 6 Home</div>
                                     </div>
 
@@ -178,13 +180,13 @@
 
                                     <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
                                         <div class="text-xs text-gray-500 font-medium">Rată de Click (CTR)</div>
-                                        <div id="stat-ctr-{{ $listing->id }}" class="text-2xl font-black text-amber-500 mt-1">—</div>
+                                        <div id="stat-ctr-{{ $listing->id }}" class="text-2xl font-black text-amber-500 mt-1">{{ ($isAdminPreview ?? false) ? '35.9%' : '—' }}</div>
                                         <div class="text-xs text-gray-400 mt-1">Click-uri raportate la afișări</div>
                                     </div>
 
                                     <div class="bg-white p-4 rounded-xl border border-gray-200/80 shadow-xs">
                                         <div class="text-xs text-gray-500 font-medium">Poziție Medie Home</div>
-                                        <div id="stat-pos-{{ $listing->id }}" class="text-2xl font-black text-emerald-600 mt-1">—</div>
+                                        <div id="stat-pos-{{ $listing->id }}" class="text-2xl font-black text-emerald-600 mt-1">{{ ($isAdminPreview ?? false) ? '#1.4' : '—' }}</div>
                                         <div id="stat-plan-priority-{{ $listing->id }}" class="text-xs text-emerald-600 mt-1 font-semibold">Prioritate după plan</div>
                                     </div>
                                 </div>
@@ -206,7 +208,19 @@
                                         </div>
                                     </div>
                                     <div id="chart-container-{{ $listing->id }}" class="h-44 flex items-end justify-between gap-2 pt-6 px-2 border-b border-gray-100">
-                                        <div class="w-full text-center text-xs text-gray-400 py-12">Se încarcă graficul...</div>
+                                        @if($isAdminPreview ?? false)
+                                            @foreach([['Z-6', 45, 16], ['Z-5', 58, 22], ['Z-4', 52, 18], ['Z-3', 70, 28], ['Z-2', 64, 24], ['Z-1', 80, 31], ['Azi', 75, 29]] as [$lbl, $impH, $clkH])
+                                                <div class="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                                                    <div class="w-full flex items-end justify-center gap-1 h-32">
+                                                        <div class="w-2.5 bg-indigo-500 rounded-t" style="height: {{ $impH }}%"></div>
+                                                        <div class="w-2.5 bg-emerald-500 rounded-t" style="height: {{ $clkH }}%"></div>
+                                                    </div>
+                                                    <span class="text-[10px] text-gray-400">{{ $lbl }}</span>
+                                                </div>
+                                            @endforeach
+                                        @else
+                                            <div class="w-full text-center text-xs text-gray-400 py-12">Se încarcă graficul...</div>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -422,7 +436,11 @@
                 if (isNowFeatured) {
                     loadListingAnalytics(listingId);
                 }
-                await refreshUserQuotas();
+                if (data.quotas) {
+                    updateQuotasUI(data.quotas);
+                } else {
+                    await refreshUserQuotas();
+                }
                 window.dispatchEvent(new CustomEvent('notifications-updated'));
                 showApiFeedback(data.message || 'Anunțul a fost promovat!');
             } catch (error) {
@@ -460,7 +478,11 @@
                 if (isNowFeatured) {
                     loadListingAnalytics(listingId);
                 }
-                await refreshUserQuotas();
+                if (data.quotas) {
+                    updateQuotasUI(data.quotas);
+                } else {
+                    await refreshUserQuotas();
+                }
                 showApiFeedback(data.message || 'Promovarea a fost anulată.');
             } catch (error) {
                 showApiFeedback('Eroare de rețea la anularea promovării.', true);

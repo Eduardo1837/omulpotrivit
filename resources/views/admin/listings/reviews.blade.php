@@ -60,14 +60,6 @@
                                                 {{ $review->is_hidden ? 'Arată' : 'Ascunde' }}
                                             </button>
                                         </form>
-
-                                        <form action="{{ route('admin.reviews.destroy', $review->id) }}" method="POST" onsubmit="return confirm('Sigur doriți să ștergeți această recenzie?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white py-1 px-2.5 rounded text-xs font-semibold transition">
-                                                Șterge
-                                            </button>
-                                        </form>
                                     </div>
                                 </td>
                             </tr>
