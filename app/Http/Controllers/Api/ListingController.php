@@ -12,6 +12,7 @@ use App\Services\ListingService;
 use App\Services\ReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ListingController extends Controller
 {
@@ -64,7 +65,7 @@ class ListingController extends Controller
 
         return response()->json([
             'listings' => ListingResource::collection($listings)->resolve(),
-            'can_create_more' => $this->listingService->canUserCreateListing($userId),
+            'can_create_more' => $this->listingService->canUserCreateListing($userId, false, false),
             'active_plan_id' => $this->listingService->getUserActivePlanId($userId),
             'promotion_plans' => PromotionPlanResource::collection($this->listingService->getPromotionPlans())->resolve(),
             'quotas' => $this->listingService->getUserQuotas($userId),
@@ -85,7 +86,7 @@ class ListingController extends Controller
      * GET /api/listings/{id}
      * Returnează detaliile unei singure entități active și recenziile vizibile
      */
-    public function show(int|string $id): JsonResponse
+    public function show(Request $request, int|string $id): JsonResponse
     {
         $listing = $this->listingService->getActiveListingById($id);
 
@@ -95,7 +96,9 @@ class ListingController extends Controller
 
         $reviews = $this->reviewService->getReviewsForListing($listing->id, visibleOnly: true);
         $currentUserId = auth()->id() ?? auth('sanctum')->id();
-        $this->listingService->recordListingClick($listing, $currentUserId);
+        if ($request->boolean('track', true)) {
+            $this->listingService->recordListingClick($listing, $currentUserId);
+        }
 
         $payload = (new ListingResource($listing))->resolve();
         $payload['reviews'] = ReviewResource::collection($reviews)->resolve();
@@ -180,8 +183,8 @@ class ListingController extends Controller
         $validated = $request->validate([
             'title'       => 'required|string|max:255',
             'description' => 'required|string',
-            'price'       => 'required|numeric|min:0',
-            'priceType'   => 'nullable|string',
+            'price'       => 'required|numeric|min:0|max:99999999.99',
+            'priceType'   => 'nullable|string|max:50',
             'city'        => 'required|string|max:100',
             'category_id' => 'required|exists:categories,id',
             'images'      => 'nullable|array|max:8',
@@ -195,9 +198,9 @@ class ListingController extends Controller
         $listing = $this->listingService->createListing($validated, $userId);
 
         if ($request->hasFile('images')) {
-            $this->listingService->uploadListingImages($listing->id, $request->file('images'));
-            $listing = $this->listingService->getListingById($listing->id) ?? $listing;
+            $this->listingService->uploadListingImages($listing->id, $request->file('images'), $userId, false);
         }
+        $listing = $this->listingService->getListingById($listing->id) ?? $listing;
 
         return response()->json(new ListingResource($listing), 201);
     }
@@ -227,26 +230,42 @@ class ListingController extends Controller
         $validated = $request->validate([
             'title'       => 'sometimes|required|string|max:255',
             'description' => 'sometimes|required|string',
-            'price'       => 'sometimes|required|numeric|min:0',
-            'priceType'   => 'sometimes|required|string',
+            'price'       => 'sometimes|required|numeric|min:0|max:99999999.99',
+            'priceType'   => 'sometimes|required|string|max:50',
             'city'        => 'sometimes|required|string|max:100',
             'category_id' => 'sometimes|required|exists:categories,id',
             'images'      => 'nullable|array|max:8',
             'images.*'    => 'image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        if ($request->hasFile('images')) {
+            $existingCount = $listing->relationLoaded('images') ? $listing->images->count() : $listing->images()->count();
+            $incomingCount = count($request->file('images'));
+            if ($existingCount + $incomingCount > \App\Services\ListingService::MAX_IMAGES_PER_LISTING) {
+                return response()->json([
+                    'message' => 'Poți avea maximum 8 imagini per anunț.',
+                ], 422);
+            }
+        }
+
         if ($isAdmin && $request->has('is_featured')) {
             $validated['is_featured'] = $request->boolean('is_featured');
         }
         unset($validated['images']);
 
-        $this->listingService->updateListing($id, $validated, $userId, $isAdmin);
+        $updated = $this->listingService->updateListing($id, $validated, $userId, $isAdmin);
+        if (!$updated) {
+            return response()->json(['message' => 'Actualizarea anunțului a eșuat.'], 404);
+        }
 
         if ($request->hasFile('images')) {
-            $this->listingService->uploadListingImages($id, $request->file('images'));
+            $this->listingService->uploadListingImages($id, $request->file('images'), $userId, $isAdmin);
         }
 
         $updatedListing = $this->listingService->getListingById($id);
+        if (!$updatedListing) {
+            return response()->json(['message' => 'Entitatea nu a fost găsită.'], 404);
+        }
 
         return response()->json(new ListingResource($updatedListing), 200);
     }
@@ -293,10 +312,16 @@ class ListingController extends Controller
         }
 
         $validated = $request->validate([
-            'plan_id' => 'nullable|integer|exists:promotion_plans,id',
+            'plan_id' => [
+                'required',
+                'integer',
+                Rule::exists('promotion_plans', 'id')
+                    ->where('is_deleted', false)
+                    ->where('is_hidden', false),
+            ],
         ]);
 
-        $limitInfo = $this->listingService->checkPromotionPlanLimit($userId, $id, $validated['plan_id'] ?? null);
+        $limitInfo = $this->listingService->checkPromotionPlanLimit($userId, $id, (int) $validated['plan_id']);
         if ($limitInfo !== null) {
             $message = $limitInfo['max_items'] === 0
                 ? "Planul {$limitInfo['plan_name']} nu include anunțuri promovate. Pentru a promova acest anunț, trebuie să faci upgrade la un plan superior."
@@ -311,13 +336,16 @@ class ListingController extends Controller
             ], 422);
         }
 
-        $promoted = $this->listingService->promoteListing($id, $userId, $validated['plan_id'] ?? null);
+        $promoted = $this->listingService->promoteListing($id, $userId, (int) $validated['plan_id']);
         if (!$promoted) {
             return response()->json(['message' => 'Anunțul nu poate fi promovat cu planul selectat.'], 422);
         }
 
         $updatedListing = $this->listingService->getListingById($id);
-        $message = $updatedListing?->is_featured
+        if (!$updatedListing) {
+            return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
+        }
+        $message = $updatedListing->is_featured
             ? 'Anunțul a fost promovat cu succes.'
             : 'Anunțul a fost trecut pe planul gratuit.';
 
@@ -344,11 +372,17 @@ class ListingController extends Controller
             return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
         }
 
-        if (!$this->listingService->canUserManageListing($listing, $userId)) {
+        $isAdmin = auth()->user()?->role === 'admin';
+        if (!$this->listingService->canUserManageListing($listing, $userId, $isAdmin)) {
             return response()->json(['message' => 'Nu ai permisiunea să modifici acest anunț.'], 403);
         }
 
-        $updatedListing = $this->listingService->toggleListingStatus($id, $userId);
+        $updatedListing = $this->listingService->toggleListingStatus($id, $userId, $isAdmin);
+        if (!$updatedListing) {
+            return response()->json([
+                'message' => 'Nu poți reactiva acest anunț deoarece ai atins limita planului tău activ.',
+            ], 422);
+        }
 
         return response()->json([
             'message' => 'Statusul anunțului a fost actualizat.',
@@ -372,7 +406,8 @@ class ListingController extends Controller
             return response()->json(['message' => 'Anunțul nu a fost găsit.'], 404);
         }
 
-        if (!$this->listingService->canUserManageListing($listing, $userId)) {
+        $isAdmin = auth()->user()?->role === 'admin';
+        if (!$this->listingService->canUserManageListing($listing, $userId, $isAdmin)) {
             return response()->json(['message' => 'Nu ai permisiunea să ștergi acest anunț.'], 403);
         }
 
@@ -383,14 +418,14 @@ class ListingController extends Controller
                 ], 422);
             }
 
-            $this->listingService->markListingAsDeleted($id, $userId);
+            $this->listingService->markListingAsDeleted($id, $userId, $isAdmin);
 
             return response()->json([
                 'message' => 'Anunțul a fost șters.',
             ], 200);
         }
 
-        $this->listingService->deleteListing($id, $userId);
+        $this->listingService->deleteListing($id, $userId, $isAdmin);
 
         return response()->json([
             'message' => 'Anunțul a fost dezactivat (ștergere logică).',

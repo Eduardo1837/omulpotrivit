@@ -36,6 +36,10 @@ class ListingController extends Controller
         $categories = $this->categoryService->getAllCategories();
         $users = $this->userService->getAllProviders();
 
+        if ($listing->provider && !$users->contains('id', $listing->provider->id)) {
+            $users = $users->prepend($listing->provider);
+        }
+
         return view('admin.listings.edit', compact('listing', 'categories', 'users'));
     }
 
@@ -54,13 +58,17 @@ class ListingController extends Controller
             'is_featured' => 'boolean',
         ]);
 
-        $this->listingService->updateListing($id, [
+        $updated = $this->listingService->updateListing($id, [
             'title' => $validated['title'],
             'category_id' => (int) $validated['category_id'],
             'provider_id' => (int) $validated['provider_id'],
             'status' => $validated['status'],
             'is_featured' => $request->boolean('is_featured'),
         ], auth()->id(), isAdmin: true);
+
+        if (!$updated) {
+            return back()->withInput()->with('error', 'Failed to update listing.');
+        }
 
         return redirect()->route('admin.listings.index')->with('success', 'Listing updated successfully.');
     }

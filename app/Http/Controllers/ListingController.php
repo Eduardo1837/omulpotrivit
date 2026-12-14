@@ -23,9 +23,14 @@ class ListingController extends Controller
      */
     public function laborator()
     {
-        $categoriesEager = $this->categoryService->getAllCategories();
-        $categoriesLazy = $this->categoryService->getAllCategoriesWithActiveListings();
-        $listingsFromCategory = $this->listingService->getActiveListingsByCategory(1);
+        if (!app()->isLocal() && auth()->user()?->role !== 'admin') {
+            abort(403);
+        }
+
+        $categoriesEager = $this->categoryService->getAllCategoriesWithActiveListings();
+        $categoriesLazy = $this->categoryService->getAllCategories();
+        $firstCategoryId = $categoriesLazy->first()?->id ?? 1;
+        $listingsFromCategory = $this->listingService->getActiveListingsByCategory($firstCategoryId);
 
         return view('laborator', compact('categoriesEager', 'categoriesLazy', 'listingsFromCategory'));
     }
@@ -44,17 +49,20 @@ class ListingController extends Controller
     }
 
     // --- ACȚIUNILE INDEX & DETAILS ---
-    public function index()
+    public function index(Request $request)
     {
-        $listings = $this->listingService->getAllActiveListings();
+        $categoryId = $request->query('category_id');
+        $listings = $categoryId !== null && $categoryId !== ''
+            ? $this->listingService->getActiveListingsByCategory($categoryId)
+            : $this->listingService->getAllActiveListings();
 
-        if (request()->wantsJson()) {
+        if ($request->wantsJson()) {
             return ListingResource::collection($listings);
         }
 
         $viewModels = $listings->map(fn ($l) => new ListingViewModel($l));
         $categories = $this->categoryService->getAllCategories();
-        $listingsJson = ListingResource::collection($listings)->resolve();
+        $listingsJson = ListingResource::collection($this->listingService->getAllActiveListings())->resolve();
 
         return view('listings.index', [
             'listings' => $viewModels,
@@ -109,7 +117,7 @@ class ListingController extends Controller
         } else {
             $userId = auth()->id();
             $listings = $this->listingService->getUserListings($userId, activeOnly: false);
-            $canCreateMore = $this->listingService->canUserCreateListing($userId);
+            $canCreateMore = $this->listingService->canUserCreateListing($userId, false, false);
             $quotas = $this->listingService->getUserQuotas($userId);
             $activePlanId = $quotas['current_plan']?->id;
         }
@@ -187,7 +195,7 @@ class ListingController extends Controller
             abort(403, 'Administratorii nu pot crea anunțuri.');
         }
 
-        $canCreateFree = $this->listingService->canUserCreateListing(auth()->id(), false);
+        $canCreateFree = $this->listingService->canUserCreateListing(auth()->id(), false, false);
         $categories = $this->categoryService->getAllCategories();
 
         return view('listings.create', [
@@ -216,15 +224,21 @@ class ListingController extends Controller
         $validated = $request->validate([
             'title'       => 'required|string|max:255',
             'description' => 'required|string',
-            'price'       => 'required|numeric|min:0',
-            'priceType'   => 'required|string',
+            'price'       => 'required|numeric|min:0|max:99999999.99',
+            'priceType'   => 'required|string|max:50',
             'city'        => 'required|string|max:100',
             'category_id' => 'required|exists:categories,id',
+            'images'      => 'nullable|array|max:8',
+            'images.*'    => 'image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         $validated['is_featured'] = false;
+        unset($validated['images']);
 
         $listing = $this->listingService->createListing($validated, $userId);
+        if ($request->hasFile('images')) {
+            $this->listingService->uploadListingImages($listing->id, $request->file('images'), $userId, false);
+        }
 
         return redirect()->route('listings.my')->with('success', 'Anunțul a fost creat cu succes!');
     }
@@ -271,17 +285,27 @@ class ListingController extends Controller
         $validated = $request->validate([
             'title'       => 'required|string|max:255',
             'description' => 'required|string',
-            'price'       => 'required|numeric|min:0',
-            'priceType'   => 'required|string',
+            'price'       => 'required|numeric|min:0|max:99999999.99',
+            'priceType'   => 'required|string|max:50',
             'city'        => 'required|string|max:100',
             'category_id' => 'required|exists:categories,id',
+            'images'      => 'nullable|array|max:8',
+            'images.*'    => 'image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         if ($isAdmin && $request->has('is_featured')) {
             $validated['is_featured'] = $request->boolean('is_featured');
         }
+        unset($validated['images']);
 
-        $this->listingService->updateListing($id, $validated, auth()->id(), $isAdmin);
+        $updated = $this->listingService->updateListing($id, $validated, auth()->id(), $isAdmin);
+        if (!$updated) {
+            return back()->withInput()->with('error', 'Actualizarea anunțului a eșuat.');
+        }
+
+        if ($request->hasFile('images')) {
+            $this->listingService->uploadListingImages($id, $request->file('images'), auth()->id(), $isAdmin);
+        }
 
         return redirect()->route('listings.my')->with('success', 'Anunțul a fost actualizat cu succes!');
     }

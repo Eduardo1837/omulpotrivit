@@ -21,7 +21,7 @@ class DashboardController extends Controller
         $stats = [
             'users' => $this->userService->countUsers(),
             'listings' => $this->listingService->countAllListings(),
-            'categories' => $this->categoryService->getAllCategories()->count(),
+            'categories' => $this->categoryService->countCategories(),
         ];
 
         return view('admin.dashboard', compact('stats'));
