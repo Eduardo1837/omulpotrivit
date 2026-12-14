@@ -312,13 +312,7 @@ class ListingController extends Controller
         }
 
         $validated = $request->validate([
-            'plan_id' => [
-                'required',
-                'integer',
-                Rule::exists('promotion_plans', 'id')
-                    ->where('is_deleted', false)
-                    ->where('is_hidden', false),
-            ],
+            'plan_id' => ['required', 'integer', 'exists:promotion_plans,id'],
         ]);
 
         $limitInfo = $this->listingService->checkPromotionPlanLimit($userId, $id, (int) $validated['plan_id']);

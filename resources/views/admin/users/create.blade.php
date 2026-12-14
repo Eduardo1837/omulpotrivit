@@ -17,43 +17,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl border border-gray-200/80 p-6">
                 <form action="{{ route('admin.users.store') }}" method="POST">
                     @csrf
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Nume</label>
-                        <input type="text" name="name" value="{{ old('name') }}" required class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Email</label>
-                        <input type="email" name="email" value="{{ old('email') }}" required class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Parolă</label>
-                        <input type="password" name="password" required minlength="8" class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Oraș</label>
-                        <input type="text" name="city" value="{{ old('city') }}" class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Rol</label>
-                        <select name="role" class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            <option value="user" {{ old('role', 'user') === 'user' ? 'selected' : '' }}>User</option>
-                            <option value="admin" {{ old('role') === 'admin' ? 'selected' : '' }}>Admin</option>
-                        </select>
-                    </div>
-
-                    <div class="flex items-center gap-4 mt-6 pt-4 border-t border-gray-100">
-                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-5 rounded-lg text-sm shadow-sm transition">
-                            Creează Utilizator
-                        </button>
-                        <a href="{{ route('admin.users.index') }}" class="inline-flex items-center text-sm font-semibold text-gray-600 hover:text-gray-900 transition">
-                            &larr; Înapoi la Utilizatori
-                        </a>
-                    </div>
+                    @include('admin.users._form', ['user' => null, 'submitLabel' => 'Creează Utilizator'])
                 </form>
             </div>
             </div>

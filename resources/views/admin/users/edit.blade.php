@@ -18,38 +18,7 @@
                 <form action="{{ route('admin.users.update', $user->id) }}" method="POST">
                     @csrf
                     @method('PUT')
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Nume</label>
-                        <input type="text" name="name" value="{{ old('name', $user->name) }}" class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Email</label>
-                        <input type="email" name="email" value="{{ old('email', $user->email) }}" class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Oraș</label>
-                        <input type="text" name="city" value="{{ old('city', $user->city) }}" class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2 text-sm">Rol</label>
-                        <select name="role" class="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            <option value="user" {{ old('role', $user->role) === 'user' ? 'selected' : '' }}>User</option>
-                            <option value="admin" {{ old('role', $user->role) === 'admin' ? 'selected' : '' }}>Admin</option>
-                        </select>
-                    </div>
-
-                    <div class="flex items-center gap-4 mt-6 pt-4 border-t border-gray-100">
-                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-5 rounded-lg text-sm shadow-sm transition">
-                            Salvează Modificările
-                        </button>
-                        <a href="{{ route('admin.users.index') }}" class="inline-flex items-center text-sm font-semibold text-gray-600 hover:text-gray-900 transition">
-                            &larr; Înapoi la Utilizatori
-                        </a>
-                    </div>
+                    @include('admin.users._form', ['user' => $user, 'submitLabel' => 'Salvează Modificările'])
                 </form>
             </div>
             </div>
