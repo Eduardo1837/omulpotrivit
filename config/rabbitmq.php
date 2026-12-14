@@ -32,4 +32,10 @@ return [
     'queues' => [
         'emails' => env('RABBITMQ_EMAIL_QUEUE', 'omulpotrivit.emails'),
     ],
+
+    'exchanges' => [
+        'events_fanout' => env('RABBITMQ_EVENTS_FANOUT_EXCHANGE', 'omulpotrivit.events.fanout'),
+    ],
+
+    'instance_id' => env('APP_INSTANCE_ID', gethostname() ?: 'instance-1'),
 ];

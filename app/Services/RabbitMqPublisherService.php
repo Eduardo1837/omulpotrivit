@@ -27,6 +27,75 @@ class RabbitMqPublisherService
     }
 
     /**
+     * Publishes a domain event JSON payload to the configured RabbitMQ fanout exchange
+     * so every running application instance receives it and invalidates its cache.
+     *
+     * @param  array<string, mixed>  $eventEnvelope
+     */
+    public function publishListingPromotedEvent(array $eventEnvelope): bool
+    {
+        $exchange = (string) config('rabbitmq.exchanges.events_fanout', 'omulpotrivit.events.fanout');
+        $jsonBody = json_encode($eventEnvelope, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+        return $this->publishFanout($exchange, $jsonBody, [
+            'event' => $eventEnvelope['event'] ?? 'ListingPromoted',
+            'event_id' => $eventEnvelope['event_id'] ?? null,
+            'listing_id' => $eventEnvelope['payload']['listing_id'] ?? null,
+            'origin_instance' => $eventEnvelope['origin_instance'] ?? null,
+        ]);
+    }
+
+    /**
+     * Publishes a JSON event message to a durable RabbitMQ fanout exchange.
+     *
+     * @param  array<string, mixed>  $logContext
+     */
+    public function publishFanout(string $exchange, string $jsonBody, array $logContext = []): bool
+    {
+        if (!config('rabbitmq.enabled', false)) {
+            Log::info('RabbitMQ fanout publishing skipped (RABBITMQ_ENABLED=false)', array_merge($logContext, [
+                'exchange' => $exchange,
+            ]));
+
+            return false;
+        }
+
+        $connection = $this->createConnection(config('rabbitmq', []));
+        $channel = null;
+
+        try {
+            $channel = $connection->channel();
+            $channel->exchange_declare($exchange, 'fanout', false, true, false);
+
+            $message = new AMQPMessage($jsonBody, [
+                'content_type' => 'application/json',
+                'delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT,
+            ]);
+
+            $channel->basic_publish($message, $exchange, '');
+
+            Log::info('Event broadcast to RabbitMQ fanout exchange', array_merge($logContext, [
+                'exchange' => $exchange,
+            ]));
+
+            return true;
+        } finally {
+            if ($channel !== null) {
+                try {
+                    $channel->close();
+                } catch (\Throwable) {
+                }
+            }
+            try {
+                if ($connection->isConnected()) {
+                    $connection->close();
+                }
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    /**
      * Publishes a durable JSON message to a RabbitMQ queue.
      *
      * @param  array<string, mixed>  $logContext
