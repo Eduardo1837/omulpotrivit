@@ -57,15 +57,19 @@
   - `ReviewAccessor.php` — Manages visible (`is_hidden = false`) review queries and logical hiding (`setHidden()`, `toggleHidden()`).
   - `StatEventAccessor.php` — Records analytics events in `StatEvent` (`stat_events` table).
   - `UserAccessor.php` — Manages `User` queries (`getAllWithListings()`, `getAll()`, `getById()`, `getByEmail()`, `count()`) and CRUD.
+- **`app/Commands/`** (Async Queue Command DTOs)
+  - `SendPromotionConfirmationEmailCommand.php` — Immutable JSON-serializable command (`SendPromotionConfirmationEmail`) published to RabbitMQ when a listing is promoted.
 - **`app/Events/`** (Domain Events)
   - `ListingPromoted.php` — Dispatched from `ListingService::promoteListing()` when a listing is promoted (`is_featured = true`).
   - `NotificationCreated.php` — `ShouldBroadcastNow` event broadcasting new `AppNotification` records over Reverb to `private-App.Models.User.{id}`.
   - `ReviewCreated.php` — Dispatched from `ReviewService::createReview()` when a new review is created.
-- **`app/Listeners/`** (Event Listeners)
-  - `SendPromotionNotification.php` — Listens to `ListingPromoted` and creates an unread `AppNotification` via `AppNotificationAccessor`.
-  - `RecordPromotionStatEvent.php` — Listens to `ListingPromoted`, records a `'promovare'` `StatEvent` via `StatEventAccessor`, and logs the event.
-  - `SendReviewNotification.php` — Listens to `ReviewCreated` and notifies the listing's `provider_id` via `AppNotificationAccessor`.
+- **`app/Listeners/`** (Event Listeners — error-isolated with `try/catch` + `Log::error`)
+  - `SendPromotionNotification.php` — Listens to `ListingPromoted` and creates an unread `AppNotification` via `NotificationService`.
+  - `RecordPromotionStatEvent.php` — Listens to `ListingPromoted`, records a `'promovare'` `StatEvent` via `ListingAnalyticsService`, and logs the event.
+  - `QueuePromotionConfirmationEmail.php` — Listens to `ListingPromoted` and publishes a `SendPromotionConfirmationEmailCommand` to RabbitMQ via `RabbitMqPublisherService`.
+  - `SendReviewNotification.php` — Listens to `ReviewCreated` and notifies the listing's `provider_id` via `NotificationService`.
 - **`app/Services/`** (Business Logic, Cache, Logging & Logical Deletion)
+  - `RabbitMqPublisherService.php` — Publishes durable JSON commands to RabbitMQ (`AMQPStreamConnection` / `AMQPSSLConnection` supporting both `RABBITMQ_URL` for CloudAMQP and discrete host/port settings).
   - `EntityCacheService.php` — Centralized versioned-namespace cache manager (`remember()`, `has()`, `invalidate()`, `invalidateAll()`) configured by `config/entity_cache.php` with cross-entity dependency invalidation across `listings`, `categories`, `promotion_plans`, `reviews`, and `users`.
   - `EntityLogService.php` — Centralized entity operation logger writing standardized, sanitized entries (`entity`, `action`, `entity_id`, `actor_id`, `actor_role`, `ip`, `method`, `path`, `details`) to the `entities` stack channel (`entities_file` daily `storage/logs/entities-YYYY-MM-DD.log` + conditional `entities_slack` webhook in `config/logging.php`).
 - **`app/Console/Commands/`**
@@ -127,11 +131,15 @@
 - `css/app.css`, `js/app.js`, `js/bootstrap.js`, `js/lib/dom.js`, `js/lib/api.js`, `js/components/notifications-bell.js` — Frontend asset entry points, shared `window.OmulPotrivit` helpers (`escapeHtml`, `getCsrfToken`, `showFeedback`, `apiFetch`), and the `notificationsBell` Alpine module.
 - `views/` — Blade templates (see Section 7 for the full view map).
 
+### `worker/` (Standalone RabbitMQ Worker Application)
+- `worker/email-worker.php` — Separate standalone CLI application (`php worker/email-worker.php` or `composer run worker`) connecting directly to RabbitMQ (`omulpotrivit.emails`) with manual `ack`/`nack` without booting the Laravel HTTP framework.
+- `worker/PromotionEmailProcessor.php` — Processes `SendPromotionConfirmationEmail` JSON commands, delivering confirmation emails via SMTP (Symfony Mailer) or writing formatted emails to `storage/logs/worker-emails.log`.
+
 ### `tests/`
-- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/EntityLoggingTest.php` (verifies dedicated `entities` daily channel, structured entity operation logs across all 5 entities, Breeze hooks, and sensitive-field redaction), `Feature/SecurityAndRegressionTest.php` (verifies SPA logout, promotion/quota/image-cap guards, category cycle/delete protection, admin self-protection, and notification unread counts), `Feature/Auth/*` (Breeze default test suite).
+- `TestCase.php`, `Unit/ExampleTest.php`, `Unit/ServiceLifetimeTest.php` (verifies `bind` / `scoped` / `singleton` DI lifetimes), `Feature/ExampleTest.php`, `Feature/ProfileTest.php`, `Feature/ServiceLayerComplexityTest.php`, `Feature/RabbitMqEmailCommandTest.php` (verifies `SendPromotionConfirmationEmailCommand` serialization, RabbitMQ URL/config resolution, `ListingPromoted` command publishing, listener fault isolation, and standalone `PromotionEmailProcessor` execution), `Feature/EntityCachingTest.php` (verifies versioned entity caching, cross-entity invalidation, Breeze hooks, and `views_count` thrashing protection), `Feature/EntityLoggingTest.php` (verifies dedicated `entities` daily channel, structured entity operation logs across all 5 entities, Breeze hooks, and sensitive-field redaction), `Feature/SecurityAndRegressionTest.php` (verifies SPA logout, promotion/quota/image-cap guards, category cycle/delete protection, admin self-protection, and notification unread counts), `Feature/Auth/*` (Breeze default test suite).
 
 ### Root Configuration & Docs
-- `config/entity_cache.php` (per-entity TTLs and cross-entity cache invalidation dependencies), `config/logging.php` (includes dedicated daily `entities` channel), `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide), `docs/DOCUMENTATIE_PROIECT.md` (full technical design, implementation, deployment, and user documentation).
+- `config/entity_cache.php` (per-entity TTLs and cross-entity cache invalidation dependencies), `config/rabbitmq.php` (RabbitMQ broker & email queue settings), `config/logging.php` (includes dedicated daily `entities` channel), `composer.json`, `package.json`, `vite.config.js`, `tailwind.config.js`, `postcss.config.js`, `phpunit.xml`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker/entrypoint.sh`, `PASI_GENERARE_MODELE_ORM.md`, `README.md`, `docs/LABORATOR_10_DI_LIFETIMES.md` (Romanian Lab 10 Exercise 3 DI lifetimes guide), `docs/DOCUMENTATIE_PROIECT.md` (full technical design, implementation, deployment, and user documentation).
 
 ---
 
