@@ -29,6 +29,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('app_notifications');
+        Schema::dropIfExists('notifications');
     }
 };

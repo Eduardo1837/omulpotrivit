@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Category;
 use App\Models\Listing;
+use App\Models\Payment;
 use App\Models\Promotion;
 use App\Models\PromotionPlan;
 use App\Models\StatEvent;
@@ -27,6 +28,8 @@ class ListingSeeder extends Seeder
                 'currency' => 'RON',
                 'durationDays' => 0,
                 'maxItems' => 1,
+                'is_hidden' => false,
+                'is_deleted' => false,
             ],
             [
                 'name' => 'Pro 7 Days',
@@ -35,6 +38,8 @@ class ListingSeeder extends Seeder
                 'currency' => 'RON',
                 'durationDays' => 7,
                 'maxItems' => 5,
+                'is_hidden' => false,
+                'is_deleted' => false,
             ],
             [
                 'name' => 'Business 30 Days',
@@ -43,6 +48,8 @@ class ListingSeeder extends Seeder
                 'currency' => 'RON',
                 'durationDays' => 30,
                 'maxItems' => null,
+                'is_hidden' => false,
+                'is_deleted' => false,
             ],
         ];
 
@@ -657,22 +664,10 @@ class ListingSeeder extends Seeder
             if ($item['is_featured']) {
                 $plan = ($item['plan'] ?? 'pro') === 'business' ? $businessPlan : $proPlan;
                 if ($plan) {
-                    $duration = max(1, (int) $plan->durationDays);
-                    Promotion::updateOrCreate(
-                        [
-                            'listing_id' => $listing->id,
-                            'status' => 'ACTIVE',
-                        ],
-                        [
-                            'plan_id' => $plan->id,
-                            'user_id' => $provider->id,
-                            'startsAt' => now()->subDays(min(6, $duration - 1)),
-                            'endsAt' => now()->addDays(max(1, $duration - 6)),
-                        ]
-                    );
+                    $this->seedPromotionWithPayment($provider->id, $plan, $listing->id, 6);
                 }
 
-                if (! StatEvent::where('listing_id', $listing->id)->exists()) {
+                if (! StatEvent::where('listing_id', $listing->id)->where('eventType', 'home_impression')->exists()) {
                     $position = $item['position'] ?? ($featuredIndex + 1);
 
                     foreach ($sampleImpressions as $offset => $impCount) {
@@ -710,26 +705,46 @@ class ListingSeeder extends Seeder
 
         // Seed user-level active Pro plans for multi-listing Pro users without featured listings
         if ($proPlan) {
-            $proDuration = max(1, (int) $proPlan->durationDays);
             foreach (['raluca.diaconu@example.com', 'bogdan.enache@example.com'] as $proEmail) {
                 $proUser = $users->get($proEmail);
                 if (! $proUser) {
                     continue;
                 }
 
-                Promotion::updateOrCreate(
-                    [
-                        'user_id' => $proUser->id,
-                        'listing_id' => null,
-                        'status' => 'ACTIVE',
-                    ],
-                    [
-                        'plan_id' => $proPlan->id,
-                        'startsAt' => now()->subDays(2),
-                        'endsAt' => now()->addDays(max(1, $proDuration - 2)),
-                    ]
-                );
+                $this->seedPromotionWithPayment($proUser->id, $proPlan, null, 2);
             }
+        }
+    }
+
+    private function seedPromotionWithPayment(int $userId, PromotionPlan $plan, ?int $listingId, int $daysOffset): void
+    {
+        $duration = max(1, (int) $plan->durationDays);
+        $attributes = $listingId !== null
+            ? ['listing_id' => $listingId, 'status' => 'ACTIVE']
+            : ['user_id' => $userId, 'listing_id' => null, 'status' => 'ACTIVE'];
+
+        $promotion = Promotion::updateOrCreate(
+            $attributes,
+            [
+                'plan_id' => $plan->id,
+                'user_id' => $userId,
+                'startsAt' => now()->subDays(min($daysOffset, $duration - 1)),
+                'endsAt' => now()->addDays(max(1, $duration - $daysOffset)),
+            ]
+        );
+
+        if ((float) $plan->price > 0) {
+            Payment::updateOrCreate(
+                ['promotion_id' => $promotion->id],
+                [
+                    'user_id' => $userId,
+                    'amount' => $plan->price,
+                    'currency' => $plan->currency ?? 'RON',
+                    'method' => 'card',
+                    'status' => 'COMPLETED',
+                    'paidAt' => $promotion->startsAt ?? now(),
+                ]
+            );
         }
     }
 }
