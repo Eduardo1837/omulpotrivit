@@ -57,7 +57,7 @@ class PromotionPlanService
             function () use ($userId) {
                 $planId = $this->getUserActivePlanId($userId);
                 if ($planId) {
-                    $plan = $this->getPromotionPlanById($planId);
+                    $plan = $this->promotionPlanAccessor->getByIdIncludingDeleted($planId);
                     if ($plan) {
                         return $plan;
                     }

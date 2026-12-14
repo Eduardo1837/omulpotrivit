@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Accessors\ListingAccessor;
 use App\Accessors\StatEventAccessor;
 use App\Models\Listing;
+use App\Models\StatEvent;
 use Illuminate\Database\Eloquent\Collection;
 
 class ListingAnalyticsService
@@ -55,25 +56,40 @@ class ListingAnalyticsService
         ]);
     }
 
-    public function getListingAnalytics(int|string $listingId, int $days = 7): array
+    public function recordPromotionEvent(int|string $listingId, int $userId): StatEvent
     {
-        $listing = $this->listingAccessor->getById($listingId);
-        $since = now()->subDays($days - 1)->startOfDay();
+        return $this->statEventAccessor->create([
+            'viewer_id' => $userId,
+            'listing_id' => $listingId,
+            'eventType' => StatEvent::EVENT_PROMOTION,
+        ]);
+    }
 
-        $totalImpressions = $this->statEventAccessor->countByListingAndType($listingId, 'home_impression');
-        $totalClicks = $this->statEventAccessor->countByListingAndType($listingId, 'click');
-        $effectiveClicks = max($totalClicks, (int) ($listing?->views_count ?? 0));
-        $avgPosition = $this->statEventAccessor->getAveragePosition($listingId, 'home_impression');
+    public function getListingAnalytics(int|string $listingId, int $days = 7): ?array
+    {
+        $days = max(1, $days);
+        $now = now();
+        $listing = $this->listingAccessor->getById($listingId);
+        if (!$listing) {
+            return null;
+        }
+
+        $since = $now->copy()->subDays($days - 1)->startOfDay();
+
+        $totalImpressions = $this->statEventAccessor->countByListingAndType($listingId, StatEvent::EVENT_HOME_IMPRESSION);
+        $totalClicks = $this->statEventAccessor->countByListingAndType($listingId, StatEvent::EVENT_CLICK);
+        $effectiveClicks = max($totalClicks, (int) $listing->views_count);
+        $avgPosition = $this->statEventAccessor->getAveragePosition($listingId, StatEvent::EVENT_HOME_IMPRESSION);
 
         $ctr = $totalImpressions > 0
-            ? round(($totalClicks / $totalImpressions) * 100, 1)
+            ? min(100.0, round(($totalClicks / $totalImpressions) * 100, 1))
             : 0.0;
 
         $events = $this->statEventAccessor->getEventsForListingSince($listingId, $since);
 
         $dailySeries = [];
         for ($i = $days - 1; $i >= 0; $i--) {
-            $day = now()->subDays($i);
+            $day = $now->copy()->subDays($i);
             $dateKey = $day->format('Y-m-d');
             $dailySeries[$dateKey] = [
                 'date' => $dateKey,
@@ -88,18 +104,18 @@ class ListingAnalyticsService
             if (!$dateKey || !isset($dailySeries[$dateKey])) {
                 continue;
             }
-            if ($event->eventType === 'home_impression') {
+            if ($event->eventType === StatEvent::EVENT_HOME_IMPRESSION) {
                 $dailySeries[$dateKey]['home_impressions']++;
-            } elseif ($event->eventType === 'click') {
+            } elseif ($event->eventType === StatEvent::EVENT_CLICK) {
                 $dailySeries[$dateKey]['clicks']++;
             }
         }
 
-        $ownerPlan = $listing ? $this->promotionPlanService->getUserCurrentPlan((int) $listing->provider_id) : null;
+        $ownerPlan = $this->promotionPlanService->getUserCurrentPlan((int) $listing->provider_id);
 
         return [
             'listing_id' => (int) $listingId,
-            'is_featured' => (bool) ($listing?->is_featured ?? false),
+            'is_featured' => (bool) $listing->is_featured,
             'plan_name' => $ownerPlan?->name ?? 'Gratuit',
             'plan_price' => (float) ($ownerPlan?->price ?? 0),
             'total_home_impressions' => $totalImpressions,

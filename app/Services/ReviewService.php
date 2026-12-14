@@ -9,6 +9,7 @@ use App\Models\Review;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 
 class ReviewService
@@ -70,10 +71,7 @@ class ReviewService
             ];
         }
 
-        $existing = $this->getReviewsForListing($listingId, visibleOnly: false)
-            ->firstWhere('author_id', $authorId);
-
-        if ($existing) {
+        if ($this->reviewAccessor->existsByListingAndAuthor($listingId, $authorId)) {
             return [
                 'status' => 422,
                 'message' => 'Ai lăsat deja o recenzie pentru acest anunț.',
@@ -89,7 +87,7 @@ class ReviewService
     public function createReview(array $data, int $authorId): Review
     {
         $data['author_id'] = $authorId;
-        $data['is_hidden'] = $data['is_hidden'] ?? false;
+        $data['is_hidden'] = false;
 
         $review = $this->reviewAccessor->create($data);
         $review->loadMissing(['listing', 'author']);
@@ -115,24 +113,38 @@ class ReviewService
     }
 
     /**
-     * Actualizează o recenzie dacă aparține utilizatorului curent.
+     * Helper pentru verificarea autorului unei recenzii.
      */
-    public function updateReview(int|string $id, array $data, int $actingUserId): ?Review
+    protected function authorizeAuthorReview(int|string $id, int $actingUserId, string $action): ?Review
     {
         $review = $this->reviewAccessor->getById($id);
 
         if (!$review || (int) $review->author_id !== $actingUserId) {
-            Log::warning('Unauthorized or missing review update attempt', [
+            Log::warning("Unauthorized or missing review {$action} attempt", [
                 'review_id' => $id,
                 'acting_user_id' => $actingUserId,
             ]);
             $this->entityLog->warning(EntityLogService::ENTITY_REVIEW, 'unauthorized_action', $id, [
-                'attempted_action' => 'update',
+                'attempted_action' => $action,
             ], $actingUserId);
             return null;
         }
 
-        $this->reviewAccessor->update($id, $data);
+        return $review;
+    }
+
+    /**
+     * Actualizează o recenzie dacă aparține utilizatorului curent și nu este ascunsă de moderator.
+     */
+    public function updateReview(int|string $id, array $data, int $actingUserId): ?Review
+    {
+        $review = $this->authorizeAuthorReview($id, $actingUserId, 'update');
+        if (!$review || $review->is_hidden) {
+            return null;
+        }
+
+        $safeData = Arr::only($data, ['rating', 'comment']);
+        $this->reviewAccessor->update($id, $safeData);
         $this->invalidateReviewsCache([
             'action' => 'update',
             'review_id' => $id,
@@ -146,7 +158,7 @@ class ReviewService
         ]);
         $this->entityLog->info(EntityLogService::ENTITY_REVIEW, 'updated', $id, [
             'listing_id' => $review->listing_id,
-            'updated_fields' => array_keys($data),
+            'updated_fields' => array_keys($safeData),
         ], $actingUserId);
 
         return $this->reviewAccessor->getById($id);
@@ -157,16 +169,8 @@ class ReviewService
      */
     public function deleteOwnReview(int|string $id, int $actingUserId): ?int
     {
-        $review = $this->reviewAccessor->getById($id);
-
-        if (!$review || (int) $review->author_id !== $actingUserId) {
-            Log::warning('Unauthorized or missing review delete attempt', [
-                'review_id' => $id,
-                'acting_user_id' => $actingUserId,
-            ]);
-            $this->entityLog->warning(EntityLogService::ENTITY_REVIEW, 'unauthorized_action', $id, [
-                'attempted_action' => 'delete',
-            ], $actingUserId);
+        $review = $this->authorizeAuthorReview($id, $actingUserId, 'delete');
+        if (!$review) {
             return null;
         }
 
